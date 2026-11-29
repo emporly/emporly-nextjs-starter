@@ -1,8 +1,10 @@
 import { MessageSquare } from 'lucide-react';
 import Link from 'next/link';
+import { LiveInboxRefresh } from '@/components/store/live-inbox-refresh';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { createServerEmporly } from '@/lib/emporly-server';
+import { inboxChannels } from '@/lib/live-channels';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,11 +12,12 @@ export default async function AccountMessagesPage() {
     const ctx = await createServerEmporly();
     const list = await ctx.api.me.messages
         .list({ per_page: 25 })
-        .catch(() => ({ data: [] }));
+        .catch(() => ({ data: [], meta: null }));
 
     return (
         <div className="space-y-6">
             <h1 className="text-2xl font-semibold tracking-tight">Messages</h1>
+            <LiveInboxRefresh channels={inboxChannels(list.meta?.live)} />
 
             {list.data.length === 0 ? (
                 <Card>

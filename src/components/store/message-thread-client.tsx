@@ -1,15 +1,10 @@
 'use client';
 
-import {
-    subscribeChannel,
-    type ConversationMessage,
-    type Transport,
-    type TransportRequest,
-} from '@emporly/emporly-js';
-import { useEffect, useState } from 'react';
+import type { ConversationMessage } from '@emporly/emporly-js';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/input';
-import { useStore } from './store-context';
+import { useLiveChannels } from '@/lib/use-live-channels';
 
 export function MessageThreadClient({
     conversationId,
@@ -20,57 +15,25 @@ export function MessageThreadClient({
     threadChannel: string;
     initialMessages: ConversationMessage[];
 }) {
-    const { publicEnv } = useStore();
     const [messages, setMessages] = useState(initialMessages);
     const [body, setBody] = useState('');
     const [sending, setSending] = useState(false);
 
-    useEffect(() => {
-        if (!publicEnv?.reverbKey || !publicEnv.apiHost || !threadChannel) {
-            return;
-        }
+    useLiveChannels<{ message?: ConversationMessage }>(
+        [threadChannel],
+        ['conversation.message'],
+        (event) => {
+            const incoming = event.message;
 
-        const broadcastTransport: Transport = {
-            async request<T>(req: TransportRequest): Promise<T> {
-                const payload = (req.body ?? {}) as {
-                    socket_id?: string;
-                    channel_name?: string;
-                };
-                const res = await fetch('/api/me/messages', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        action: 'broadcast_auth',
-                        socket_id: payload.socket_id,
-                        channel_name: payload.channel_name,
-                    }),
-                });
-
-                return (await res.json()) as T;
-            },
-        };
-
-        const sub = subscribeChannel<{ message?: ConversationMessage }>({
-            transport: broadcastTransport,
-            key: publicEnv.reverbKey,
-            apiBase: publicEnv.apiBase,
-            channel: threadChannel,
-            events: {
-                'conversation.message': (event) => {
-                    if (event.message) {
-                        const incoming = event.message;
-                        setMessages((prev) =>
-                            prev.some((m) => m.id === incoming.id)
-                                ? prev
-                                : [...prev, incoming],
-                        );
-                    }
-                },
-            },
-        });
-
-        return () => sub.unsubscribe();
-    }, [publicEnv, threadChannel]);
+            if (incoming) {
+                setMessages((prev) =>
+                    prev.some((m) => m.id === incoming.id)
+                        ? prev
+                        : [...prev, incoming],
+                );
+            }
+        },
+    );
 
     async function send(e: React.FormEvent) {
         e.preventDefault();

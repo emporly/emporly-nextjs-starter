@@ -1,21 +1,20 @@
-import { EmporlyError } from '@emporly/emporly-js';
 import { NextResponse } from 'next/server';
-import { applyEmporlyCookies, createServerEmporly } from '@/lib/emporly-server';
+import {
+    RouteInputError,
+    emporlyRoute,
+    readJsonBody,
+} from '@/lib/route-handler';
 
-export async function PATCH(
-    request: Request,
-    context: { params: Promise<{ key: string }> },
-) {
-    const ctx = await createServerEmporly();
-
-    try {
-        const { key } = await context.params;
-        const body = (await request.json()) as { quantity?: number };
+export const PATCH = emporlyRoute<{ key: string }>(
+    'Could not update cart line.',
+    async (ctx, request, { key }) => {
+        const body = await readJsonBody<{ quantity: number }>(request);
 
         if (typeof body.quantity !== 'number') {
-            return NextResponse.json(
-                { code: 'validation_error', message: 'quantity is required.' },
-                { status: 422 },
+            throw new RouteInputError(
+                422,
+                'validation_error',
+                'quantity is required.',
             );
         }
 
@@ -24,50 +23,12 @@ export async function PATCH(
             quantity: body.quantity,
         });
 
-        return applyEmporlyCookies(NextResponse.json({ cart }), ctx);
-    } catch (error) {
-        if (error instanceof EmporlyError) {
-            return applyEmporlyCookies(
-                NextResponse.json(
-                    { code: error.code, message: error.message },
-                    { status: error.status },
-                ),
-                ctx,
-            );
-        }
+        return NextResponse.json({ cart });
+    },
+);
 
-        return NextResponse.json(
-            { code: 'server_error', message: 'Could not update cart line.' },
-            { status: 500 },
-        );
-    }
-}
-
-export async function DELETE(
-    _request: Request,
-    context: { params: Promise<{ key: string }> },
-) {
-    const ctx = await createServerEmporly();
-
-    try {
-        const { key } = await context.params;
-        const cart = await ctx.cart.removeLine({ line: key });
-
-        return applyEmporlyCookies(NextResponse.json({ cart }), ctx);
-    } catch (error) {
-        if (error instanceof EmporlyError) {
-            return applyEmporlyCookies(
-                NextResponse.json(
-                    { code: error.code, message: error.message },
-                    { status: error.status },
-                ),
-                ctx,
-            );
-        }
-
-        return NextResponse.json(
-            { code: 'server_error', message: 'Could not remove cart line.' },
-            { status: 500 },
-        );
-    }
-}
+export const DELETE = emporlyRoute<{ key: string }>(
+    'Could not remove cart line.',
+    async (ctx, _request, { key }) =>
+        NextResponse.json({ cart: await ctx.cart.removeLine({ line: key }) }),
+);

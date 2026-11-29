@@ -1,46 +1,26 @@
-import { EmporlyError } from '@emporly/emporly-js';
 import { NextResponse } from 'next/server';
-import { applyEmporlyCookies, createServerEmporly } from '@/lib/emporly-server';
+import { emporlyRoute, readJsonBody } from '@/lib/route-handler';
 
-export async function POST(request: Request) {
-    const ctx = await createServerEmporly();
-
-    try {
-        const body = (await request.json()) as {
+export const POST = emporlyRoute(
+    'Subscription update failed.',
+    async (ctx, request) => {
+        const body = await readJsonBody<{
             action: 'cancel' | 'pause' | 'skip';
             subscription: number;
-            reason?: string | null;
-        };
+            reason: string | null;
+        }>(request);
+        const subscription = Number(body.subscription);
 
         const result =
             body.action === 'pause'
-                ? await ctx.api.me.subscriptions.pause({
-                      subscription: body.subscription,
-                  })
+                ? await ctx.api.me.subscriptions.pause({ subscription })
                 : body.action === 'skip'
-                  ? await ctx.api.me.subscriptions.skip({
-                        subscription: body.subscription,
-                    })
+                  ? await ctx.api.me.subscriptions.skip({ subscription })
                   : await ctx.api.me.subscriptions.cancel({
-                        subscription: body.subscription,
+                        subscription,
                         reason: body.reason ?? null,
                     });
 
-        return applyEmporlyCookies(NextResponse.json(result), ctx);
-    } catch (error) {
-        if (error instanceof EmporlyError) {
-            return applyEmporlyCookies(
-                NextResponse.json(
-                    { code: error.code, message: error.message },
-                    { status: error.status },
-                ),
-                ctx,
-            );
-        }
-
-        return NextResponse.json(
-            { code: 'server_error', message: 'Subscription update failed.' },
-            { status: 500 },
-        );
-    }
-}
+        return NextResponse.json(result);
+    },
+);

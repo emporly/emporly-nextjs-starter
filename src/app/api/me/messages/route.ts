@@ -1,167 +1,101 @@
-import { EmporlyError } from '@emporly/emporly-js';
 import { NextResponse } from 'next/server';
-import { applyEmporlyCookies, createServerEmporly } from '@/lib/emporly-server';
+import {
+    RouteInputError,
+    emporlyRoute,
+    readJsonBody,
+} from '@/lib/route-handler';
 
-export async function GET(request: Request) {
-    const ctx = await createServerEmporly();
+export const GET = emporlyRoute(
+    'Messages unavailable.',
+    async (ctx, request) => {
+        const query = request.nextUrl.searchParams;
 
-    try {
-        const url = new URL(request.url);
-        const mode = url.searchParams.get('mode');
-
-        if (mode === 'widget') {
-            const widget = await ctx.api.me.messages.widget();
-
-            return applyEmporlyCookies(NextResponse.json(widget), ctx);
+        if (query.get('mode') === 'widget') {
+            return NextResponse.json(await ctx.api.me.messages.widget());
         }
 
-        const conversation = url.searchParams.get('conversation');
+        const conversation = query.get('conversation');
 
         if (conversation) {
-            const detail = await ctx.api.me.messages.get({
-                conversation: Number(conversation),
-            });
-
-            return applyEmporlyCookies(NextResponse.json(detail), ctx);
-        }
-
-        const list = await ctx.api.me.messages.list();
-
-        return applyEmporlyCookies(NextResponse.json(list), ctx);
-    } catch (error) {
-        if (error instanceof EmporlyError) {
-            return applyEmporlyCookies(
-                NextResponse.json(
-                    { code: error.code, message: error.message },
-                    { status: error.status },
-                ),
-                ctx,
+            return NextResponse.json(
+                await ctx.api.me.messages.get({
+                    conversation: Number(conversation),
+                }),
             );
         }
 
-        return NextResponse.json(
-            { code: 'server_error', message: 'Messages unavailable.' },
-            { status: 500 },
-        );
-    }
-}
+        return NextResponse.json(await ctx.api.me.messages.list());
+    },
+);
 
-export async function POST(request: Request) {
-    const ctx = await createServerEmporly();
-
-    try {
-        const body = (await request.json()) as {
-            action:
-                | 'create'
-                | 'reply'
-                | 'read'
-                | 'archive'
-                | 'report'
-                | 'broadcast_auth';
-            store_id?: number;
-            conversation?: number;
-            message?: number;
-            body?: string | null;
-            archived?: boolean;
-            reason?:
+export const POST = emporlyRoute(
+    'Chat action failed.',
+    async (ctx, request) => {
+        const body = await readJsonBody<{
+            action: 'create' | 'reply' | 'read' | 'archive' | 'report';
+            store_id: number;
+            conversation: number;
+            message: number;
+            body: string | null;
+            archived: boolean;
+            reason:
                 | 'spam'
                 | 'harassment'
                 | 'scam'
                 | 'off_platform'
                 | 'offensive'
                 | 'other';
-            details?: string | null;
-            socket_id?: string;
-            channel_name?: string;
-        };
-
-        if (
-            body.action === 'broadcast_auth' &&
-            body.socket_id &&
-            body.channel_name
-        ) {
-            const auth = await ctx.api.me.broadcasting.auth({
-                socket_id: body.socket_id,
-                channel_name: body.channel_name,
-            });
-
-            return applyEmporlyCookies(NextResponse.json(auth), ctx);
-        }
+            details: string | null;
+        }>(request);
+        const messages = ctx.api.me.messages;
 
         if (body.action === 'create' && body.store_id) {
-            const chat = await ctx.api.me.messages.create({
-                store_id: body.store_id,
-                body: body.body ?? null,
-            });
-
-            return applyEmporlyCookies(
-                NextResponse.json(chat, { status: 201 }),
-                ctx,
+            return NextResponse.json(
+                await messages.create({
+                    store_id: body.store_id,
+                    body: body.body ?? null,
+                }),
+                { status: 201 },
             );
         }
 
         if (body.action === 'reply' && body.conversation) {
-            const msg = await ctx.api.me.messages.reply({
-                conversation: body.conversation,
-                body: body.body ?? null,
-            });
-
-            return applyEmporlyCookies(
-                NextResponse.json(msg, { status: 201 }),
-                ctx,
+            return NextResponse.json(
+                await messages.reply({
+                    conversation: body.conversation,
+                    body: body.body ?? null,
+                }),
+                { status: 201 },
             );
         }
 
         if (body.action === 'read' && body.conversation) {
-            const res = await ctx.api.me.messages.read({
-                conversation: body.conversation,
-            });
-
-            return applyEmporlyCookies(NextResponse.json(res), ctx);
+            return NextResponse.json(
+                await messages.read({ conversation: body.conversation }),
+            );
         }
 
         if (body.action === 'archive' && body.conversation) {
-            const res = await ctx.api.me.messages.update({
-                conversation: body.conversation,
-                archived: Boolean(body.archived),
-            });
-
-            return applyEmporlyCookies(NextResponse.json(res), ctx);
+            return NextResponse.json(
+                await messages.update({
+                    conversation: body.conversation,
+                    archived: Boolean(body.archived),
+                }),
+            );
         }
 
         if (body.action === 'report' && body.conversation && body.message) {
-            const res = await ctx.api.me.messages.reports.create({
-                conversation: body.conversation,
-                message: body.message,
-                reason: body.reason ?? 'other',
-                details: body.details ?? null,
-            });
-
-            return applyEmporlyCookies(
-                NextResponse.json(res, { status: 201 }),
-                ctx,
+            return NextResponse.json(
+                await messages.reports.create({
+                    conversation: body.conversation,
+                    message: body.message,
+                    reason: body.reason ?? 'other',
+                    details: body.details ?? null,
+                }),
+                { status: 201 },
             );
         }
 
-        return NextResponse.json({ code: 'bad_request' }, { status: 400 });
-    } catch (error) {
-        if (error instanceof EmporlyError) {
-            return applyEmporlyCookies(
-                NextResponse.json(
-                    {
-                        code: error.code,
-                        message: error.message,
-                        errors: error.errors,
-                    },
-                    { status: error.status },
-                ),
-                ctx,
-            );
-        }
-
-        return NextResponse.json(
-            { code: 'server_error', message: 'Chat action failed.' },
-            { status: 500 },
-        );
-    }
-}
+        throw new RouteInputError(400, 'bad_request', 'Unknown chat action.');
+    },
+);

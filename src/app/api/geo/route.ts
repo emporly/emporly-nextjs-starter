@@ -1,56 +1,43 @@
 import { NextResponse } from 'next/server';
-import { createServerEmporly } from '@/lib/emporly-server';
+import { RouteInputError, emporlyRoute } from '@/lib/route-handler';
 
-export async function GET(request: Request) {
-    try {
-        const ctx = await createServerEmporly();
-        const url = new URL(request.url);
-        const action = url.searchParams.get('action');
+export const GET = emporlyRoute('Geo lookup failed.', async (ctx, request) => {
+    const query = request.nextUrl.searchParams;
+    const action = query.get('action');
 
-        if (action === 'countries') {
-            return NextResponse.json({
-                countries: await ctx.api.geo.countries(),
-            });
-        }
+    if (action === 'countries') {
+        return NextResponse.json({
+            countries: await ctx.api.geo.countries(),
+        });
+    }
 
-        if (action === 'postal') {
-            const country = url.searchParams.get('country') ?? '';
-            const postal_code = url.searchParams.get('postal_code') ?? '';
-
-            return NextResponse.json(
-                await ctx.api.geo.postalCodes({ country, postal_code }),
-            );
-        }
-
-        if (action === 'suggest') {
-            const input = url.searchParams.get('input') ?? '';
-            const country = url.searchParams.get('country') ?? undefined;
-            const session =
-                url.searchParams.get('session') ?? crypto.randomUUID();
-
-            return NextResponse.json(
-                await ctx.api.geo.addresses.suggest({
-                    input,
-                    country,
-                    session,
-                }),
-            );
-        }
-
-        if (action === 'details') {
-            const id = url.searchParams.get('id') ?? '';
-            const session = url.searchParams.get('session') ?? '';
-
-            return NextResponse.json(
-                await ctx.api.geo.addresses.details({ id, session }),
-            );
-        }
-
-        return NextResponse.json({ code: 'bad_request' }, { status: 400 });
-    } catch {
+    if (action === 'postal') {
         return NextResponse.json(
-            { code: 'geo_error', message: 'Geo lookup failed.' },
-            { status: 500 },
+            await ctx.api.geo.postalCodes({
+                country: query.get('country') ?? '',
+                postal_code: query.get('postal_code') ?? '',
+            }),
         );
     }
-}
+
+    if (action === 'suggest') {
+        return NextResponse.json(
+            await ctx.api.geo.addresses.suggest({
+                input: query.get('input') ?? '',
+                country: query.get('country') ?? undefined,
+                session: query.get('session') ?? crypto.randomUUID(),
+            }),
+        );
+    }
+
+    if (action === 'details') {
+        return NextResponse.json(
+            await ctx.api.geo.addresses.details({
+                id: query.get('id') ?? '',
+                session: query.get('session') ?? '',
+            }),
+        );
+    }
+
+    throw new RouteInputError(400, 'bad_request', 'Unknown geo action.');
+});

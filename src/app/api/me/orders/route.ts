@@ -1,58 +1,29 @@
-import { EmporlyError } from '@emporly/emporly-js';
 import { NextResponse } from 'next/server';
-import { applyEmporlyCookies, createServerEmporly } from '@/lib/emporly-server';
+import { emporlyRoute, readJsonBody } from '@/lib/route-handler';
 
-export async function POST(request: Request) {
-    const ctx = await createServerEmporly();
+type OrderRequestReason =
+    'damaged' | 'wrong_item' | 'not_as_described' | 'changed_mind' | 'other';
 
-    try {
-        const body = (await request.json()) as {
+export const POST = emporlyRoute(
+    'Order request failed.',
+    async (ctx, request) => {
+        const body = await readJsonBody<{
             kind: 'return' | 'cancel';
             number: string;
-            reason:
-                | 'damaged'
-                | 'wrong_item'
-                | 'not_as_described'
-                | 'changed_mind'
-                | 'other';
-            note?: string | null;
+            reason: OrderRequestReason;
+            note: string | null;
+        }>(request);
+        const params = {
+            number: body.number ?? '',
+            reason: body.reason ?? 'other',
+            note: body.note ?? null,
         };
 
         const result =
             body.kind === 'cancel'
-                ? await ctx.api.me.orders.cancelRequest.create({
-                      number: body.number,
-                      reason: body.reason,
-                      note: body.note ?? null,
-                  })
-                : await ctx.api.me.orders.returnRequests.create({
-                      number: body.number,
-                      reason: body.reason,
-                      note: body.note ?? null,
-                  });
+                ? await ctx.api.me.orders.cancelRequest.create(params)
+                : await ctx.api.me.orders.returnRequests.create(params);
 
-        return applyEmporlyCookies(
-            NextResponse.json(result, { status: 201 }),
-            ctx,
-        );
-    } catch (error) {
-        if (error instanceof EmporlyError) {
-            return applyEmporlyCookies(
-                NextResponse.json(
-                    {
-                        code: error.code,
-                        message: error.message,
-                        errors: error.errors,
-                    },
-                    { status: error.status },
-                ),
-                ctx,
-            );
-        }
-
-        return NextResponse.json(
-            { code: 'server_error', message: 'Order request failed.' },
-            { status: 500 },
-        );
-    }
-}
+        return NextResponse.json(result, { status: 201 });
+    },
+);

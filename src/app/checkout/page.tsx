@@ -42,7 +42,7 @@ export default async function CheckoutPage() {
                     </Link>
                 </div>
             ) : (
-                <CheckoutClient cartId={ref.id} cartSecret={ref.secret} />
+                <CheckoutClient />
             )}
         </div>
     );

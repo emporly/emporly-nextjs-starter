@@ -1,22 +1,30 @@
+import 'server-only';
+
 export type ServerEnv = {
     privateToken: string;
     publicToken: string;
     apiHost: string;
     apiBase: string;
     siteUrl: string;
-    reverbKey: string | null;
 };
 
 export type PublicEnv = {
     token: string;
     apiHost: string;
     apiBase: string;
-    reverbKey: string | null;
     siteUrl: string;
 };
 
+const PUBLISHABLE_TOKEN_PREFIX = 'emp_pk_';
+
 function stripTrailingSlash(url: string): string {
     return url.replace(/\/+$/, '');
+}
+
+function siteUrl(): string {
+    return stripTrailingSlash(
+        process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'http://localhost:3000',
+    );
 }
 
 export function normalizeApiBase(raw: string): {
@@ -58,16 +66,23 @@ export function getServerEnv(): ServerEnv {
         publicToken,
         apiHost,
         apiBase,
-        siteUrl: stripTrailingSlash(
-            process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'http://localhost:3000',
-        ),
-        reverbKey: process.env.NEXT_PUBLIC_EMPORLY_REVERB_KEY?.trim() || null,
+        siteUrl: siteUrl(),
     };
 }
 
+/**
+ * The values handed to browser components. The token ends up in the page HTML,
+ * so anything but a publishable key is refused.
+ */
 export function getPublicEnvSafe(): PublicEnv | null {
     const token = process.env.NEXT_PUBLIC_EMPORLY_TOKEN?.trim() ?? '';
     const rawBase = process.env.EMPORLY_API_BASE?.trim() ?? '';
+
+    if (token !== '' && !token.startsWith(PUBLISHABLE_TOKEN_PREFIX)) {
+        throw new Error(
+            `NEXT_PUBLIC_EMPORLY_TOKEN must be a publishable key (${PUBLISHABLE_TOKEN_PREFIX}...). It is sent to every browser, so never put the private key there.`,
+        );
+    }
 
     if (!rawBase) {
         return null;
@@ -79,9 +94,6 @@ export function getPublicEnvSafe(): PublicEnv | null {
         token,
         apiHost,
         apiBase,
-        reverbKey: process.env.NEXT_PUBLIC_EMPORLY_REVERB_KEY?.trim() || null,
-        siteUrl: stripTrailingSlash(
-            process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'http://localhost:3000',
-        ),
+        siteUrl: siteUrl(),
     };
 }

@@ -1,24 +1,24 @@
-import { EmporlyError } from '@emporly/emporly-js';
 import { NextResponse } from 'next/server';
-import { applyEmporlyCookies, createServerEmporly } from '@/lib/emporly-server';
+import {
+    RouteInputError,
+    emporlyRoute,
+    readJsonBody,
+} from '@/lib/route-handler';
 
-export async function POST(request: Request) {
-    const ctx = await createServerEmporly();
-
-    try {
-        const body = (await request.json()) as {
-            product_id?: number;
-            variant_id?: number | null;
-            quantity?: number;
-        };
+export const POST = emporlyRoute(
+    'Could not add item to cart.',
+    async (ctx, request) => {
+        const body = await readJsonBody<{
+            product_id: number;
+            variant_id: number | null;
+            quantity: number;
+        }>(request);
 
         if (typeof body.product_id !== 'number') {
-            return NextResponse.json(
-                {
-                    code: 'validation_error',
-                    message: 'product_id is required.',
-                },
-                { status: 422 },
+            throw new RouteInputError(
+                422,
+                'validation_error',
+                'product_id is required.',
             );
         }
 
@@ -28,25 +28,6 @@ export async function POST(request: Request) {
             quantity: body.quantity ?? 1,
         });
 
-        return applyEmporlyCookies(NextResponse.json({ cart }), ctx);
-    } catch (error) {
-        if (error instanceof EmporlyError) {
-            return applyEmporlyCookies(
-                NextResponse.json(
-                    {
-                        code: error.code,
-                        message: error.message,
-                        errors: error.errors,
-                    },
-                    { status: error.status },
-                ),
-                ctx,
-            );
-        }
-
-        return NextResponse.json(
-            { code: 'server_error', message: 'Could not add item to cart.' },
-            { status: 500 },
-        );
-    }
-}
+        return NextResponse.json({ cart });
+    },
+);

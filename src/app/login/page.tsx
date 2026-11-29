@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { AuthFrameClient } from '@/components/store/auth-frame-client';
 import { createServerEmporly } from '@/lib/emporly-server';
+import { localRedirectPath } from '@/lib/redirect';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,15 +15,16 @@ export const metadata: Metadata = {
 export default async function LoginPage({
     searchParams,
 }: {
-    searchParams: Promise<{ redirect?: string }>;
+    searchParams: Promise<{ redirect?: string | string[] }>;
 }) {
-    const [{ redirect: nextUrl }, ctx] = await Promise.all([
+    const [query, ctx] = await Promise.all([
         searchParams,
         createServerEmporly(),
     ]);
+    const nextUrl = localRedirectPath(query.redirect);
 
     if (await ctx.session.get()) {
-        redirect(nextUrl || '/account');
+        redirect(nextUrl);
     }
 
     return (
@@ -36,7 +38,7 @@ export default async function LoginPage({
                 </p>
             </div>
 
-            <AuthFrameClient mode="login" redirectTo={nextUrl || '/account'} />
+            <AuthFrameClient mode="login" redirectTo={nextUrl} />
 
             <p className="text-center text-sm text-muted-foreground">
                 New customer?{' '}

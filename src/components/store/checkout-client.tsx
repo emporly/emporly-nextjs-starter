@@ -7,13 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createBrowserCheckoutFrame } from '@/lib/frame-bridge';
 import { useStore } from './store-context';
 
-export function CheckoutClient({
-    cartId,
-    cartSecret,
-}: {
-    cartId: string;
-    cartSecret?: string;
-}) {
+export function CheckoutClient() {
     const router = useRouter();
     const { publicEnv, setCart, customer } = useStore();
     const mountRef = useRef<HTMLDivElement>(null);
@@ -35,7 +29,7 @@ export function CheckoutClient({
         );
 
         checkout
-            .create({ cart_id: cartId, cart_secret: cartSecret ?? null })
+            .create()
             .then((session) => {
                 if (cancelled || !mountRef.current) {
                     return;
@@ -80,7 +74,7 @@ export function CheckoutClient({
             cancelled = true;
             mounted?.unmount();
         };
-    }, [cartId, cartSecret, publicEnv, customer?.email, router, setCart]);
+    }, [publicEnv, customer?.email, router, setCart]);
 
     if (!publicEnv) {
         return (
