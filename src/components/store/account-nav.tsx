@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useRef } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
@@ -52,6 +53,13 @@ export function AccountNav({
     const pathname = usePathname();
     const router = useRouter();
     const { setCustomer } = useStore();
+    const pillsRef = useRef<HTMLElement>(null);
+
+    useEffect(() => {
+        pillsRef.current
+            ?.querySelector('[aria-current="page"]')
+            ?.scrollIntoView({ block: 'nearest', inline: 'center' });
+    }, [pathname]);
 
     const links: NavLink[] = [
         { label: 'My orders', href: '/account/orders', icon: Package },
@@ -88,6 +96,7 @@ export function AccountNav({
     if (layout === 'pills') {
         return (
             <nav
+                ref={pillsRef}
                 aria-label="Account"
                 className="relative -mx-4 mb-6 flex scrollbar-none gap-2 overflow-x-auto px-4 md:hidden"
             >

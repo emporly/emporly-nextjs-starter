@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { AuthFrameClient } from '@/components/store/auth-frame-client';
 import { createServerEmporly } from '@/lib/emporly-server';
@@ -30,13 +29,6 @@ export default async function RegisterPage() {
             </div>
 
             <AuthFrameClient mode="register" redirectTo="/account" />
-
-            <p className="text-center text-sm text-muted-foreground">
-                Already registered?{' '}
-                <Link href="/login" className="font-medium underline">
-                    Sign in
-                </Link>
-            </p>
         </div>
     );
 }

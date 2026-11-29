@@ -107,7 +107,7 @@ export function ActionFrameButton({
                         ref={containerRef}
                         className={cn(
                             'min-h-[260px] overflow-hidden rounded-lg border',
-                            !publicEnv?.token && 'hidden',
+                            (!publicEnv?.token || error) && 'hidden',
                         )}
                     />
                 </DialogContent>
