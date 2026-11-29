@@ -1,9 +1,11 @@
 'use client';
 
 import type { BlogComment } from '@emporly/emporly-js';
+import Link from 'next/link';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { formatDate } from '@/lib/format';
 import { useStore } from './store-context';
 
 export function BlogComments({
@@ -13,7 +15,7 @@ export function BlogComments({
     slug: string;
     initialComments: BlogComment[];
 }) {
-    const { customer } = useStore();
+    const { customer, locale } = useStore();
     const [comments, setComments] = useState(initialComments);
     const [body, setBody] = useState('');
     const [notice, setNotice] = useState<string | null>(null);
@@ -64,24 +66,31 @@ export function BlogComments({
     }
 
     return (
-        <section className="space-y-6 border-t border-border pt-8">
+        <section className="mt-10 space-y-6 border-t pt-10">
             <h2 className="text-xl font-semibold">
                 Comments ({comments.length})
             </h2>
 
             <form
                 onSubmit={submit}
-                className="space-y-3 rounded-xl border border-border bg-card p-5"
+                className="space-y-3 rounded-xl border bg-card p-5"
             >
                 <Textarea
                     required
                     value={body}
                     onChange={(e) => setBody(e.target.value)}
-                    placeholder="Join the conversation..."
+                    aria-label="Your comment"
+                    placeholder="Share your thoughts"
                 />
-                <Button type="submit" disabled={!customer}>
-                    {customer ? 'Post comment' : 'Sign in to comment'}
-                </Button>
+                {customer ? (
+                    <Button type="submit">Post comment</Button>
+                ) : (
+                    <Button asChild variant="outline">
+                        <Link href={`/login?redirect=/blog/${slug}`}>
+                            Log in to comment
+                        </Link>
+                    </Button>
+                )}
                 {notice && (
                     <p className="text-xs text-muted-foreground">{notice}</p>
                 )}
@@ -91,17 +100,19 @@ export function BlogComments({
                 {comments.map((comment) => (
                     <div
                         key={comment.id}
-                        className="rounded-xl border border-border bg-card p-4"
+                        className="rounded-xl border bg-card p-4"
                     >
                         <div className="flex items-center justify-between text-xs text-muted-foreground">
                             <span className="font-medium text-foreground">
                                 {comment.author_name}
                             </span>
                             <span>
-                                {comment.created_at?.slice(0, 10) ?? ''}
+                                {formatDate(comment.created_at, locale)}
                             </span>
                         </div>
-                        <p className="mt-2 text-sm">{comment.body}</p>
+                        <p className="mt-2 text-sm break-words whitespace-pre-line">
+                            {comment.body}
+                        </p>
                     </div>
                 ))}
             </div>

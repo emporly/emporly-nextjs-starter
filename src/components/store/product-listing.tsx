@@ -1,291 +1,219 @@
 import type {
+    CategoryNode,
     Paginated,
     ProductCard as ProductCardModel,
-    ProductsListMeta,
+    ProductFacets,
 } from '@emporly/emporly-js';
+import { SearchX } from 'lucide-react';
 import Link from 'next/link';
-import { ProductCard } from './product-card';
+import type { ReactNode } from 'react';
+import { Button } from '@/components/ui/button';
+import { Breadcrumbs, type Crumb } from './breadcrumbs';
+import { Container } from './container';
+import { FilterGroups } from './listing/filter-groups';
+import { MobileFilters } from './listing/mobile-filters';
+import { ListPagination } from './list-pagination';
+import {
+    activeFilterCount,
+    listingHref,
+    type ListingParams,
+} from './listing/query';
+import { SortSelect } from './listing/sort-select';
+import { ProductGrid } from './product-grid';
+
+export const PRODUCT_SORTS = {
+    newest: 'Newest',
+    best_selling: 'Best selling',
+    top_rated: 'Top rated',
+    price_asc: 'Price: low to high',
+    price_desc: 'Price: high to low',
+} as const;
+
+export type ProductSort = keyof typeof PRODUCT_SORTS;
 
 export function ProductListing({
     basePath,
     title,
     description,
+    header,
+    breadcrumbs,
+    subcategories = [],
     products,
+    params,
+    sorts,
+    defaultSort,
     locale,
-    currentParams,
+    currentCategory = null,
 }: {
     basePath: string;
     title: string;
     description?: string | null;
-    products: Paginated<ProductCardModel, ProductsListMeta>;
+    header?: ReactNode;
+    breadcrumbs: Crumb[];
+    subcategories?: CategoryNode[];
+    products: Paginated<
+        ProductCardModel,
+        { facets?: ProductFacets } & {
+            current_page: number;
+            last_page: number;
+            total: number;
+        }
+    >;
+    params: ListingParams;
+    sorts: Record<string, string>;
+    defaultSort: string;
     locale: string;
-    currentParams: {
-        search?: string;
-        sort?: string;
-        brand?: number[];
-        attr?: number[];
-        min_price?: string;
-        max_price?: string;
-        on_sale?: boolean;
-        page?: number;
-    };
+    currentCategory?: string | null;
 }) {
-    const facets = products.meta.facets;
-
-    function buildHref(
-        overrides: Partial<typeof currentParams> & { page?: number },
-    ) {
-        const merged = { ...currentParams, ...overrides };
-        const sp = new URLSearchParams();
-
-        if (merged.search) {
-            sp.set('search', merged.search);
-        }
-
-        if (merged.sort) {
-            sp.set('sort', merged.sort);
-        }
-
-        if (merged.min_price) {
-            sp.set('min_price', merged.min_price);
-        }
-
-        if (merged.max_price) {
-            sp.set('max_price', merged.max_price);
-        }
-
-        if (merged.on_sale) {
-            sp.set('on_sale', '1');
-        }
-
-        if (merged.brand && merged.brand.length > 0) {
-            sp.set('brand', merged.brand.join(','));
-        }
-
-        if (merged.attr && merged.attr.length > 0) {
-            for (const val of merged.attr) {
-                sp.append('attr[]', String(val));
-            }
-        }
-
-        if (merged.page && merged.page > 1) {
-            sp.set('page', String(merged.page));
-        }
-
-        const qs = sp.toString();
-
-        return qs ? `${basePath}?${qs}` : basePath;
-    }
-
-    function toggleBrand(id: number) {
-        const existing = currentParams.brand ?? [];
-        const next = existing.includes(id)
-            ? existing.filter((x) => x !== id)
-            : [...existing, id];
-
-        return buildHref({ brand: next, page: 1 });
-    }
-
-    function toggleAttr(id: number) {
-        const existing = currentParams.attr ?? [];
-        const next = existing.includes(id)
-            ? existing.filter((x) => x !== id)
-            : [...existing, id];
-
-        return buildHref({ attr: next, page: 1 });
-    }
+    const { data, meta } = products;
+    const countLabel =
+        meta.total === 1 ? '1 product' : `${meta.total} products`;
+    const sort = params.sort ?? defaultSort;
+    const sortOptions = Object.entries(sorts).map(([value, label]) => ({
+        value,
+        label,
+        href: listingHref(basePath, params, { sort: value }),
+    }));
+    const clearHref = listingHref(basePath, {
+        search: params.search,
+        sort: params.sort,
+        brand: [],
+        attr: [],
+        on_sale: false,
+        page: 1,
+    });
+    const activeCount = activeFilterCount(params);
+    const groups = (idPrefix: string) => (
+        <FilterGroups
+            basePath={basePath}
+            params={params}
+            facets={meta.facets}
+            locale={locale}
+            idPrefix={idPrefix}
+            categoryHref={(slug) => `/categories/${slug}`}
+            currentCategory={currentCategory}
+        />
+    );
 
     return (
-        <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-            <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                <div>
-                    <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+        <Container className="py-6 sm:py-8">
+            <Breadcrumbs items={breadcrumbs} className="mb-4" />
+
+            {header ?? (
+                <div className="mb-6">
+                    <h1 className="font-heading text-2xl font-semibold sm:text-3xl">
                         {title}
                     </h1>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                        {params.search
+                            ? `${countLabel} for "${params.search}"`
+                            : countLabel}
+                    </p>
                     {description && (
-                        <p className="mt-1 text-sm text-muted-foreground">
+                        <p className="mt-3 max-w-3xl text-sm whitespace-pre-line text-foreground/80 sm:text-base">
                             {description}
                         </p>
                     )}
-                    <p className="mt-1 text-xs text-muted-foreground">
-                        {products.meta.total} products
-                    </p>
                 </div>
+            )}
 
-                <form
-                    action={basePath}
-                    method="get"
-                    className="flex flex-wrap items-center gap-2"
+            {subcategories.length > 0 && (
+                <nav
+                    aria-label="Subcategories"
+                    className="-mx-4 mb-6 flex scrollbar-none gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0"
                 >
-                    <input
-                        type="search"
-                        name="search"
-                        defaultValue={currentParams.search ?? ''}
-                        placeholder="Filter by keyword..."
-                        className="h-9 rounded-lg border border-input bg-card px-3 text-sm"
-                    />
-                    <select
-                        name="sort"
-                        defaultValue={currentParams.sort ?? 'newest'}
-                        className="h-9 rounded-lg border border-input bg-card px-3 text-sm"
-                    >
-                        <option value="newest">Newest</option>
-                        <option value="best_selling">Best selling</option>
-                        <option value="top_rated">Top rated</option>
-                        <option value="price_asc">Price: Low to high</option>
-                        <option value="price_desc">Price: High to low</option>
-                    </select>
-                    <button
-                        type="submit"
-                        className="h-9 rounded-lg bg-brand px-4 text-sm font-medium text-brand-foreground"
-                    >
-                        Apply
-                    </button>
-                </form>
-            </div>
+                    {subcategories.map((child) => (
+                        <Link
+                            key={child.id}
+                            href={`/categories/${child.slug}`}
+                            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border bg-background px-4 py-1.5 text-sm font-medium transition-colors hover:border-primary hover:bg-brand-soft hover:text-primary"
+                        >
+                            {child.name}
+                            <span className="text-xs text-muted-foreground tabular-nums">
+                                {child.count}
+                            </span>
+                        </Link>
+                    ))}
+                </nav>
+            )}
 
-            <div className="grid gap-8 lg:grid-cols-[240px_1fr]">
-                <aside className="space-y-6">
-                    <div className="rounded-xl border border-border bg-card p-4 space-y-4">
-                        <div className="flex items-center justify-between">
-                            <h2 className="text-sm font-semibold">Filters</h2>
-                            <Link
-                                href={basePath}
-                                className="text-xs text-muted-foreground hover:underline"
-                            >
-                                Reset
-                            </Link>
-                        </div>
-
-                        <label className="flex items-center gap-2 text-sm">
-                            <Link
-                                href={buildHref({
-                                    on_sale: !currentParams.on_sale,
-                                    page: 1,
-                                })}
-                                className={`inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs font-medium ${
-                                    currentParams.on_sale
-                                        ? 'border-sale bg-sale text-sale-foreground'
-                                        : 'border-border bg-background'
-                                }`}
-                            >
-                                On sale only
-                            </Link>
-                        </label>
-
-                        {facets && facets.brands.length > 0 && (
-                            <div className="space-y-2">
-                                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                                    Brands
-                                </p>
-                                <div className="flex flex-wrap gap-1.5">
-                                    {facets.brands.map((brand) => {
-                                        const active = (
-                                            currentParams.brand ?? []
-                                        ).includes(brand.id);
-
-                                        return (
-                                            <Link
-                                                key={brand.id}
-                                                href={toggleBrand(brand.id)}
-                                                className={`rounded-full border px-2.5 py-1 text-xs transition-colors ${
-                                                    active
-                                                        ? 'border-brand bg-brand text-brand-foreground'
-                                                        : 'border-border hover:border-foreground/40'
-                                                }`}
-                                            >
-                                                {brand.name}
-                                            </Link>
-                                        );
-                                    })}
-                                </div>
-                            </div>
-                        )}
-
-                        {facets &&
-                            facets.attributes.map((attr) => (
-                                <div key={attr.id} className="space-y-2">
-                                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                                        {attr.name}
-                                    </p>
-                                    <div className="flex flex-wrap gap-1.5">
-                                        {attr.values.map((val) => {
-                                            const active = (
-                                                currentParams.attr ?? []
-                                            ).includes(val.id);
-
-                                            return (
-                                                <Link
-                                                    key={val.id}
-                                                    href={toggleAttr(val.id)}
-                                                    className={`rounded-full border px-2.5 py-1 text-xs transition-colors ${
-                                                        active
-                                                            ? 'border-brand bg-brand text-brand-foreground'
-                                                            : 'border-border hover:border-foreground/40'
-                                                    }`}
-                                                >
-                                                    {val.name} ({val.count})
-                                                </Link>
-                                            );
-                                        })}
-                                    </div>
-                                </div>
-                            ))}
+            <div className="flex gap-8">
+                <aside
+                    aria-label="Filters"
+                    className="hidden w-64 shrink-0 lg:block"
+                >
+                    <div className="sticky top-40 max-h-[calc(100dvh-11rem)] overflow-y-auto pr-3">
+                        {groups('sidebar')}
                     </div>
                 </aside>
 
-                <div className="space-y-6">
-                    {products.data.length === 0 ? (
-                        <div className="rounded-xl border border-border bg-card p-12 text-center text-sm text-muted-foreground">
-                            No matching products found.
+                <div className="min-w-0 flex-1">
+                    <div className="mb-4 flex items-center justify-between gap-2 lg:hidden">
+                        <MobileFilters
+                            activeCount={activeCount}
+                            total={meta.total}
+                            clearHref={clearHref}
+                        >
+                            {groups('drawer')}
+                        </MobileFilters>
+                        <SortSelect
+                            value={sort}
+                            options={sortOptions}
+                            className="h-9 w-auto max-w-[60%]"
+                        />
+                    </div>
+
+                    <div className="mb-4 hidden items-center justify-between gap-3 lg:flex">
+                        <div className="min-w-0 text-sm text-muted-foreground">
+                            {activeCount > 0 && (
+                                <Link
+                                    href={clearHref}
+                                    className="font-medium text-primary hover:underline"
+                                >
+                                    Clear {activeCount}{' '}
+                                    {activeCount === 1 ? 'filter' : 'filters'}
+                                </Link>
+                            )}
+                        </div>
+                        <SortSelect
+                            value={sort}
+                            options={sortOptions}
+                            className="w-56 shrink-0"
+                        />
+                    </div>
+
+                    {data.length === 0 ? (
+                        <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed px-6 py-16 text-center">
+                            <SearchX className="size-8 text-muted-foreground" />
+                            <div>
+                                <p className="font-medium">No products match</p>
+                                <p className="mt-1 text-sm text-muted-foreground">
+                                    Try a different search or clear the filters.
+                                </p>
+                            </div>
+                            <Button asChild variant="outline">
+                                <Link href={clearHref}>Clear filters</Link>
+                            </Button>
                         </div>
                     ) : (
-                        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-                            {products.data.map((product) => (
-                                <ProductCard
-                                    key={product.id}
-                                    product={product}
-                                    locale={locale}
-                                />
-                            ))}
-                        </div>
+                        <ProductGrid products={data} columns="narrow" />
                     )}
 
-                    {products.meta.last_page > 1 && (
-                        <div className="flex items-center justify-between border-t border-border pt-4 text-sm">
-                            <span className="text-muted-foreground">
-                                Page {products.meta.current_page} of{' '}
-                                {products.meta.last_page}
-                            </span>
-                            <div className="flex gap-2">
-                                {products.meta.current_page > 1 && (
-                                    <Link
-                                        href={buildHref({
-                                            page:
-                                                products.meta.current_page - 1,
-                                        })}
-                                        className="rounded-lg border border-input bg-card px-3 py-1.5 text-sm hover:bg-accent"
-                                    >
-                                        Previous
-                                    </Link>
-                                )}
-                                {products.meta.current_page <
-                                    products.meta.last_page && (
-                                    <Link
-                                        href={buildHref({
-                                            page:
-                                                products.meta.current_page + 1,
-                                        })}
-                                        className="rounded-lg border border-input bg-card px-3 py-1.5 text-sm hover:bg-accent"
-                                    >
-                                        Next
-                                    </Link>
-                                )}
-                            </div>
-                        </div>
-                    )}
+                    <div className="mt-8">
+                        <ListPagination
+                            currentPage={meta.current_page}
+                            lastPage={meta.last_page}
+                            total={meta.total}
+                            itemLabel={
+                                meta.total === 1 ? 'product' : 'products'
+                            }
+                            hrefFor={(page) =>
+                                listingHref(basePath, params, { page })
+                            }
+                        />
+                    </div>
                 </div>
             </div>
-        </div>
+        </Container>
     );
 }

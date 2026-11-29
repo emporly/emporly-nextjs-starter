@@ -1,10 +1,14 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ProductCard } from '@/components/store/product-card';
+import { Breadcrumbs } from '@/components/store/breadcrumbs';
+import { Container } from '@/components/store/container';
+import { JsonLd } from '@/components/store/json-ld';
 import { ProductInteractive } from '@/components/store/product-interactive';
+import { ProductRail } from '@/components/store/product-rail';
 import { createServerEmporly } from '@/lib/emporly-server';
 import { buildPageMetadata } from '@/lib/seo';
+import { absoluteUrl } from '@/lib/site-url';
+import { productJsonLd } from '@/lib/structured-data';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,24 +17,23 @@ export async function generateMetadata({
 }: {
     params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
-    try {
-        const { slug } = await params;
-        const ctx = await createServerEmporly();
-        const [product, defaults] = await Promise.all([
-            ctx.api.products.get({ product: slug }),
-            ctx.api.store.seo(),
-        ]);
+    const { slug } = await params;
+    const ctx = await createServerEmporly();
+    const [product, defaults] = await Promise.all([
+        ctx.api.products.get({ product: slug }).catch(() => null),
+        ctx.api.store.seo(),
+    ]);
 
-        return buildPageMetadata({
-            seo: product.seo,
-            defaults,
-            fallbackTitle: product.name,
-            path: `/products/${slug}`,
-            siteUrl: ctx.env.siteUrl,
-        });
-    } catch {
-        return { title: 'Product' };
+    if (!product) {
+        return {};
     }
+
+    return buildPageMetadata({
+        seo: product.seo,
+        defaults,
+        fallbackTitle: product.name,
+        path: `/products/${slug}`,
+    });
 }
 
 export default async function ProductDetailPage({
@@ -40,89 +43,55 @@ export default async function ProductDetailPage({
 }) {
     const { slug } = await params;
     const ctx = await createServerEmporly();
+    const product = await ctx.api.products
+        .get({ product: slug })
+        .catch(() => null);
 
-    let product;
-
-    try {
-        product = await ctx.api.products.get({ product: slug });
-    } catch {
+    if (!product) {
         notFound();
     }
 
     const [reviews, questions, related] = await Promise.all([
-        ctx.api.products.reviews
-            .list({ product: slug, per_page: 20 })
-            .catch(() => ({ data: [] })),
-        ctx.api.products.questions
-            .list({ product: slug, per_page: 20 })
-            .catch(() => ({ data: [] })),
-        ctx.api.products.related({ product: slug }).catch(() => []),
+        ctx.api.products.reviews.list({ product: slug, per_page: 20 }),
+        ctx.api.products.questions.list({ product: slug, per_page: 20 }),
+        ctx.api.products.related({ product: slug }),
     ]);
-
-    const jsonLd = {
-        '@context': 'https://schema.org',
-        '@type': 'Product',
-        name: product.name,
-        sku: product.sku ?? undefined,
-        image: product.cover_image ?? undefined,
-        offers: {
-            '@type': 'Offer',
-            price: product.price.amount,
-            priceCurrency: product.price.currency,
-            availability: product.in_stock
-                ? 'https://schema.org/InStock'
-                : 'https://schema.org/OutOfStock',
-        },
-    };
+    const path = `/products/${slug}`;
+    const lastCategory = product.category_trail.at(-1);
 
     return (
-        <div className="mx-auto max-w-7xl space-y-12 px-4 py-8 sm:px-6 lg:px-8">
-            <script
-                type="application/ld+json"
-                dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        <Container className="py-6 sm:py-8">
+            <JsonLd
+                data={productJsonLd(product, reviews.data, absoluteUrl(path))}
             />
 
-            <nav className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                <Link href="/" className="hover:underline">
-                    Home
-                </Link>
-                {product.category_trail.map((cat) => (
-                    <span key={cat.slug} className="flex items-center gap-2">
-                        <span>/</span>
-                        <Link
-                            href={`/categories/${cat.slug}`}
-                            className="hover:underline"
-                        >
-                            {cat.name}
-                        </Link>
-                    </span>
-                ))}
-                <span>/</span>
-                <span className="text-foreground">{product.name}</span>
-            </nav>
+            <Breadcrumbs
+                className="mb-4 sm:mb-6"
+                items={[
+                    { label: 'Home', href: '/' },
+                    ...product.category_trail.map((category) => ({
+                        label: category.name,
+                        href: `/categories/${category.slug}`,
+                    })),
+                    { label: product.name, href: path },
+                ]}
+            />
 
             <ProductInteractive
                 product={product}
                 initialReviews={reviews.data}
                 initialQuestions={questions.data}
+                questionTotal={questions.meta.total}
             />
 
-            {related.length > 0 && (
-                <section className="space-y-4 border-t border-border pt-8">
-                    <h2 className="text-xl font-semibold tracking-tight">
-                        Related products
-                    </h2>
-                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-                        {related.slice(0, 4).map((item) => (
-                            <ProductCard
-                                key={item.id}
-                                product={item}
-                                locale={ctx.locale}
-                            />
-                        ))}
-                    </div>
-                </section>
-            )}
-        </div>
+            <ProductRail
+                className="mt-14"
+                title="You may also like"
+                href={
+                    lastCategory ? `/categories/${lastCategory.slug}` : '/shop'
+                }
+                products={related}
+            />
+        </Container>
     );
 }

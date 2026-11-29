@@ -1,42 +1,49 @@
+import type { Policy } from '@emporly/emporly-js';
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { ContentPage } from '@/components/store/content-page';
 import { createServerEmporly } from '@/lib/emporly-server';
 import { buildPageMetadata } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
 
-const VALID_TYPES = new Set(['return', 'shipping', 'privacy', 'terms']);
+const TYPES: readonly Policy['type'][] = [
+    'return',
+    'shipping',
+    'privacy',
+    'terms',
+];
+
+function policyType(value: string): Policy['type'] | null {
+    return TYPES.find((type) => type === value) ?? null;
+}
 
 export async function generateMetadata({
     params,
 }: {
     params: Promise<{ type: string }>;
 }): Promise<Metadata> {
-    try {
-        const { type } = await params;
+    const type = policyType((await params).type);
 
-        if (!VALID_TYPES.has(type)) {
-            return { title: 'Policy' };
-        }
-
-        const ctx = await createServerEmporly();
-        const [policy, defaults] = await Promise.all([
-            ctx.api.policies.get({
-                type: type as 'return' | 'shipping' | 'privacy' | 'terms',
-            }),
-            ctx.api.store.seo(),
-        ]);
-
-        return buildPageMetadata({
-            defaults,
-            fallbackTitle: policy.label,
-            path: `/policies/${type}`,
-            siteUrl: ctx.env.siteUrl,
-        });
-    } catch {
-        return { title: 'Policy' };
+    if (!type) {
+        return {};
     }
+
+    const ctx = await createServerEmporly();
+    const [policy, defaults] = await Promise.all([
+        ctx.api.policies.get({ type }).catch(() => null),
+        ctx.api.store.seo(),
+    ]);
+
+    if (!policy) {
+        return {};
+    }
+
+    return buildPageMetadata({
+        defaults,
+        fallbackTitle: policy.label,
+        path: `/policies/${type}`,
+    });
 }
 
 export default async function PolicyPage({
@@ -44,38 +51,29 @@ export default async function PolicyPage({
 }: {
     params: Promise<{ type: string }>;
 }) {
-    const { type } = await params;
+    const type = policyType((await params).type);
 
-    if (!VALID_TYPES.has(type)) {
+    if (!type) {
         notFound();
     }
 
     const ctx = await createServerEmporly();
-    let policy;
+    const [policy, store] = await Promise.all([
+        ctx.api.policies.get({ type }).catch(() => null),
+        ctx.api.store.get(),
+    ]);
 
-    try {
-        policy = await ctx.api.policies.get({
-            type: type as 'return' | 'shipping' | 'privacy' | 'terms',
-        });
-    } catch {
+    if (!policy) {
         notFound();
     }
 
     return (
-        <article className="mx-auto max-w-3xl space-y-6 px-4 py-10 sm:px-6">
-            <nav className="text-xs text-muted-foreground">
-                <Link href="/" className="hover:underline">
-                    Home
-                </Link>{' '}
-                / <span className="text-foreground">{policy.label}</span>
-            </nav>
-            <h1 className="text-3xl font-semibold tracking-tight">
-                {policy.label}
-            </h1>
-            <div
-                className="prose max-w-none dark:prose-invert"
-                dangerouslySetInnerHTML={{ __html: policy.html }}
-            />
-        </article>
+        <ContentPage
+            title={policy.label}
+            html={policy.html}
+            path={`/policies/${type}`}
+            policies={store.policies}
+            locale={ctx.locale}
+        />
     );
 }
