@@ -52,6 +52,5 @@ export function storeThemeStyleText(
     const darkBrand = relativeLuminance(brand) < 0.04 ? DARK_MODE_INK : brand;
     const darkBrandForeground = readableForeground(darkBrand);
 
-    return `:root { --brand: ${brand}; --brand-foreground: ${brandForeground}; --brand-soft: color-mix(in oklab, ${brand} 10%, white); }
-.dark { --brand: ${darkBrand}; --brand-foreground: ${darkBrandForeground}; --brand-soft: color-mix(in oklab, ${darkBrand} 16%, transparent); }`;
+    return `:root{--brand:${brand};--brand-foreground:${brandForeground};}:root.dark{--brand:${darkBrand};--brand-foreground:${darkBrandForeground};}`;
 }

@@ -13,3 +13,6 @@ test-results
 next-env.d.ts
 tsconfig.tsbuildinfo
 
+
+# Written by next dev for coding agents
+AGENTS.md
