@@ -4,13 +4,7 @@ import type { StoreChatWidget } from '@emporly/emporly-js';
 import { ExternalLink, Loader2, MessageSquare, Send } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import {
-    useCallback,
-    useEffect,
-    useRef,
-    useState,
-    type FormEvent,
-} from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import {
@@ -29,6 +23,12 @@ import { readApiError, useStore } from './store-context';
 const HIDDEN_ON = ['/checkout', '/account/messages', '/login', '/register'];
 const RAISED_ON = ['/cart', '/products/'];
 
+function scrollToEnd(element: HTMLDivElement | null) {
+    if (element) {
+        element.scrollTop = element.scrollHeight;
+    }
+}
+
 async function fetchWidget(): Promise<StoreChatWidget | null> {
     const res = await fetch('/api/me/messages?mode=widget', {
         cache: 'no-store',
@@ -42,7 +42,6 @@ export function ChatWidget() {
     const pathname = usePathname();
     const [widget, setWidget] = useState<StoreChatWidget | null>(null);
     const [failed, setFailed] = useState(false);
-    const scrollRef = useRef<HTMLDivElement>(null);
 
     const load = useCallback(async () => {
         const data = await fetchWidget();
@@ -71,14 +70,6 @@ export function ChatWidget() {
             cancelled = true;
         };
     }, [customer, widget]);
-
-    useEffect(() => {
-        const element = scrollRef.current;
-
-        if (element) {
-            element.scrollTop = element.scrollHeight;
-        }
-    }, [chatOpen, widget]);
 
     if (!store || HIDDEN_ON.some((path) => pathname.startsWith(path))) {
         return null;
@@ -180,7 +171,8 @@ export function ChatWidget() {
                         ) : widget ? (
                             <>
                                 <div
-                                    ref={scrollRef}
+                                    key={widget.messages.length}
+                                    ref={scrollToEnd}
                                     className="min-h-0 flex-1 overflow-y-auto"
                                 >
                                     {widget.messages.length === 0 ? (
