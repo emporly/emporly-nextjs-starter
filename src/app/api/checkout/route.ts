@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { RouteInputError, emporlyRoute } from '@/lib/route-handler';
+import { siteOrigin } from '@/lib/site-url';
 
 /** Starts checkout for the cart in the httpOnly cookie; a cart id or secret in the body is ignored. */
 export const POST = emporlyRoute(
@@ -14,6 +15,7 @@ export const POST = emporlyRoute(
         const session = await ctx.api.checkoutSessions.create({
             cart_id: ref.id,
             cart_secret: ref.secret ?? null,
+            origin: siteOrigin(),
         });
 
         return NextResponse.json(session, { status: 201 });

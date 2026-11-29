@@ -8,7 +8,6 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { createServerEmporly } from '@/lib/emporly-server';
 import { formatDate } from '@/lib/format';
-import { inboxChannels } from '@/lib/live-channels';
 import { cn, initials } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
@@ -30,9 +29,7 @@ export default async function AccountMessagesPage({
     return (
         <>
             <h1 className="mb-4 text-2xl font-semibold">Messages</h1>
-            {list && (
-                <LiveInboxRefresh channels={inboxChannels(list.meta.live)} />
-            )}
+            {list && <LiveInboxRefresh channels={list.meta.live.inboxes} />}
 
             {!list || list.data.length === 0 ? (
                 <Card>

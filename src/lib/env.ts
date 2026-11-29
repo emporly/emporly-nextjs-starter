@@ -1,4 +1,5 @@
 import 'server-only';
+import { siteUrl } from './site-url';
 
 export type ServerEnv = {
     privateToken: string;
@@ -19,12 +20,6 @@ const PUBLISHABLE_TOKEN_PREFIX = 'emp_pk_';
 
 function stripTrailingSlash(url: string): string {
     return url.replace(/\/+$/, '');
-}
-
-function siteUrl(): string {
-    return stripTrailingSlash(
-        process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'http://localhost:3000',
-    );
 }
 
 export function normalizeApiBase(raw: string): {

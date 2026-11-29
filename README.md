@@ -72,6 +72,7 @@ Replace `{origin}` with your address and keep the other placeholders: Emporly fi
 - Tokens are refreshed in one place, `src/proxy.ts`, at most once per refresh token: the rotated cookie is written to the forwarded request and to the response. Server components and `generateMetadata` only read the session. The API revokes a whole sign-in when a refresh token is used twice, so when you run several Node processes behind a load balancer, use sticky sessions or one instance per shopper.
 - Every route handler goes through `emporlyRoute` in `src/lib/route-handler.ts`. Handlers that change data check `Origin`/`Sec-Fetch-Site` and require `application/json` bodies; the order request upload (`POST /api/me/orders`, with photos) takes `multipart/form-data` and keeps the same origin check. `POST /api/auth/session` checks the posted tokens with `GET me` before it sets a cookie and answers with the customer from the API.
 - A `401 customer_unauthenticated` from the API clears the session cookie and `cart_not_found` clears the cart cookie. Signing out clears both.
+- `/api/checkout` and `/api/me/actions` open Emporly's checkout and shopper action frames with the private token and send `origin`, the origin of `NEXT_PUBLIC_SITE_URL`. Emporly accepts it only when it exactly matches one of the website's addresses in the vendor panel, so a page on another site cannot use your token to open a frame.
 - `/login?redirect=` only accepts paths on this site.
 
 ## Changing the design

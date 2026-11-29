@@ -2,7 +2,6 @@ import type { ServicePlan } from '@emporly/emporly-js';
 import { Check, Repeat } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { planSubscribeUrl } from '@/lib/api-extras';
 import { formatMoney } from '@/lib/money';
 import { cn } from '@/lib/utils';
 import { Price } from './price';
@@ -59,8 +58,6 @@ function PlanTerms({ plan, locale }: { plan: ServicePlan; locale: string }) {
 }
 
 function PlanCard({ plan, locale }: { plan: ServicePlan; locale: string }) {
-    const subscribeUrl = planSubscribeUrl(plan);
-
     return (
         <li
             className={cn(
@@ -110,14 +107,14 @@ function PlanCard({ plan, locale }: { plan: ServicePlan; locale: string }) {
 
             <PlanTerms plan={plan} locale={locale} />
 
-            {subscribeUrl ? (
+            {plan.subscribe_url ? (
                 <Button
                     asChild
                     size="lg"
                     variant={plan.highlighted ? 'default' : 'outline'}
                     className="mt-auto h-12 w-full rounded-full text-base"
                 >
-                    <a href={subscribeUrl}>
+                    <a href={plan.subscribe_url}>
                         <Repeat />
                         {plan.trial_days > 0
                             ? 'Start free trial'

@@ -42,6 +42,7 @@ describe('POST /api/checkout', () => {
         expect(calls[0].body).toEqual({
             cart_id: 'cart-cookie',
             cart_secret: 'sec-cookie',
+            origin: SITE_ORIGIN,
         });
         expect(JSON.stringify(await response.json())).not.toContain(
             'sec-cookie',

@@ -1,6 +1,5 @@
 'use client';
 
-import type { LiveSubscription } from '@emporly/emporly-js';
 import { useEffect, useRef } from 'react';
 import { browserLiveClient } from './live-client';
 
@@ -25,30 +24,20 @@ export function useLiveChannels<T>(
             return;
         }
 
-        let subscriptions: LiveSubscription[] = [];
-        let cancelled = false;
-
-        void browserLiveClient().then((client) => {
-            if (!client || cancelled) {
-                return;
-            }
-
-            subscriptions = names.map((name) =>
-                client.subscribe<T>(
-                    name,
-                    Object.fromEntries(
-                        eventNames.map((event) => [
-                            event,
-                            (payload: T) => handler.current(payload, event),
-                        ]),
-                    ),
+        const client = browserLiveClient();
+        const subscriptions = names.map((name) =>
+            client.subscribe<T>(
+                name,
+                Object.fromEntries(
+                    eventNames.map((event) => [
+                        event,
+                        (payload: T) => handler.current(payload, event),
+                    ]),
                 ),
-            );
-        });
+            ),
+        );
 
         return () => {
-            cancelled = true;
-
             for (const subscription of subscriptions) {
                 subscription.unsubscribe();
             }

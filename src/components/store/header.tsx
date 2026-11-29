@@ -21,7 +21,6 @@ import {
     SheetTitle,
     SheetTrigger,
 } from '@/components/ui/sheet';
-import { assistantEnabled } from '@/lib/api-extras';
 import { formatMoney } from '@/lib/money';
 import { cn } from '@/lib/utils';
 import { Container } from './container';
@@ -250,7 +249,7 @@ function AssistantAskButton({
 }) {
     const { setAssistantOpen } = useStore();
 
-    if (!assistantEnabled(store)) {
+    if (!store?.assistant_enabled) {
         return null;
     }
 

@@ -22,7 +22,6 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
-import { assistantEnabled } from '@/lib/api-extras';
 import { formatDate } from '@/lib/format';
 import { formatMoney } from '@/lib/money';
 import { cn } from '@/lib/utils';
@@ -453,7 +452,7 @@ export function ProductInteractive({
                         )}
                     </ul>
 
-                    {assistantEnabled(store) && (
+                    {store?.assistant_enabled && (
                         <Button
                             type="button"
                             variant="outline"

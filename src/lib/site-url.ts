@@ -19,3 +19,8 @@ export function siteUrl(): string {
 export function absoluteUrl(path: string): string {
     return `${siteUrl()}${path.startsWith('/') ? path : `/${path}`}`;
 }
+
+/** The exact origin Emporly checks against the website's allowed origins when a frame is opened for this site. */
+export function siteOrigin(): string {
+    return new URL(siteUrl()).origin;
+}

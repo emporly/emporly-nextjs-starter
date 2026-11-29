@@ -14,7 +14,6 @@ import {
     SheetTitle,
 } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
-import { assistantEnabled } from '@/lib/api-extras';
 import { cn } from '@/lib/utils';
 import { useStore } from './store-context';
 
@@ -67,7 +66,7 @@ export function ShoppingAssistant() {
     const { store, assistantOpen, setAssistantOpen } = useStore();
     const phone = useIsPhone();
 
-    if (!assistantEnabled(store)) {
+    if (!store?.assistant_enabled) {
         return null;
     }
 

@@ -1,7 +1,6 @@
 import {
     createLiveClient,
     EmporlyError,
-    type BroadcastingConfig,
     type LiveClient,
     type Transport,
     type TransportRequest,
@@ -9,13 +8,17 @@ import {
 
 const BROADCASTING_ROUTE = '/api/me/broadcasting';
 
-const broadcastAuthTransport: Transport = {
+/** Sends the SDK's GET me/broadcasting/config and POST me/broadcasting/auth to the starter's route handler. */
+const broadcastingRouteTransport: Transport = {
     async request<T>(req: TransportRequest): Promise<T> {
-        const res = await fetch(BROADCASTING_ROUTE, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(req.body ?? {}),
-        });
+        const res =
+            req.method === 'GET'
+                ? await fetch(BROADCASTING_ROUTE, { cache: 'no-store' })
+                : await fetch(BROADCASTING_ROUTE, {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify(req.body ?? {}),
+                  });
         const json = (await res.json().catch(() => ({}))) as Record<
             string,
             unknown
@@ -29,38 +32,18 @@ const broadcastAuthTransport: Transport = {
     },
 };
 
-let connecting: Promise<LiveClient | null> | null = null;
+let client: LiveClient | null = null;
 
-async function connect(): Promise<LiveClient | null> {
-    const res = await fetch(BROADCASTING_ROUTE, { cache: 'no-store' });
-
-    if (!res.ok) {
-        return null;
-    }
-
-    const config = (await res.json()) as BroadcastingConfig;
-
-    return createLiveClient({
-        transport: broadcastAuthTransport,
-        key: config.key,
-        wsHost: config.host,
-        wsPort: config.port,
-        wssPort: config.port,
-        forceTLS: config.scheme === 'https',
-    });
-}
-
-/** One live connection per tab, configured from GET me/broadcasting/config through the starter's route handler. */
-export function browserLiveClient(): Promise<LiveClient | null> {
-    connecting ??= connect()
-        .catch(() => null)
-        .then((client) => {
-            if (!client) {
-                connecting = null;
+/** One live connection per tab; when the config cannot be read, the next caller starts over. */
+export function browserLiveClient(): LiveClient {
+    const created = (client ??= createLiveClient({
+        transport: broadcastingRouteTransport,
+        onError: () => {
+            if (client === created) {
+                client = null;
             }
+        },
+    }));
 
-            return client;
-        });
-
-    return connecting;
+    return created;
 }
