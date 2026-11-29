@@ -3,7 +3,7 @@
 import type { ConversationMessage } from '@emporly/emporly-js';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { formatDateTime } from '@/lib/format';
-import { cn } from '@/lib/utils';
+import { cn, initials } from '@/lib/utils';
 import { useStore } from './store-context';
 
 const SYSTEM_EVENT_LABEL: Record<string, string> = {
@@ -11,15 +11,6 @@ const SYSTEM_EVENT_LABEL: Record<string, string> = {
     reopened: 'Conversation reopened',
     status_changed: 'Status changed',
 };
-
-export function initials(name: string): string {
-    return name
-        .split(/\s+/)
-        .filter(Boolean)
-        .slice(0, 2)
-        .map((part) => part[0]?.toUpperCase())
-        .join('');
-}
 
 export function MessageList({ messages }: { messages: ConversationMessage[] }) {
     const { locale } = useStore();

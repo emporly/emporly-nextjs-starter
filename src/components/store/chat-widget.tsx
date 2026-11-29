@@ -22,8 +22,8 @@ import {
 } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
-import { cn } from '@/lib/utils';
-import { MessageList, initials } from './message-list';
+import { cn, initials } from '@/lib/utils';
+import { MessageList } from './message-list';
 import { readApiError, useStore } from './store-context';
 
 const HIDDEN_ON = ['/checkout', '/account/messages', '/login', '/register'];
