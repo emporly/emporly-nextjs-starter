@@ -3,7 +3,6 @@
 import {
     Bell,
     CreditCard,
-    LifeBuoy,
     LogOut,
     MapPin,
     MessageSquare,
@@ -26,7 +25,6 @@ const LINKS = [
         icon: CreditCard,
     },
     { href: '/account/notifications', label: 'Notifications', icon: Bell },
-    { href: '/account/support', label: 'Support', icon: LifeBuoy },
     { href: '/account/messages', label: 'Messages', icon: MessageSquare },
     { href: '/account/settings', label: 'Settings', icon: Settings },
 ];
