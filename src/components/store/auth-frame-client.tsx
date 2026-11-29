@@ -70,7 +70,9 @@ export function AuthFrameClient({
         <div className="space-y-4">
             {status === 'loading' && (
                 <div className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">
-                    Loading sign-in form...
+                    {mode === 'register'
+                        ? 'Loading the sign-up form...'
+                        : 'Loading the sign-in form...'}
                 </div>
             )}
             {status === 'error' && errorMessage && (
