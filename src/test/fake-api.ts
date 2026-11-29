@@ -9,6 +9,7 @@ export type ApiCall = {
     path: string;
     headers: Record<string, string>;
     body: Record<string, unknown> | undefined;
+    form: FormData | undefined;
 };
 
 export type ApiReply = { status?: number; body?: unknown };
@@ -31,6 +32,7 @@ export function fakeApi(
                     typeof init?.body === 'string'
                         ? (JSON.parse(init.body) as Record<string, unknown>)
                         : undefined,
+                form: init?.body instanceof FormData ? init.body : undefined,
             };
 
             calls.push(call);
@@ -66,6 +68,7 @@ export function siteRequest(
         cookies?: Record<string, string>;
         headers?: Record<string, string>;
         json?: unknown;
+        form?: FormData;
     } = {},
 ): NextRequest {
     const headers = new Headers(init.headers);
@@ -86,7 +89,9 @@ export function siteRequest(
     return new NextRequest(`${SITE_ORIGIN}${path}`, {
         method: init.method ?? 'GET',
         headers,
-        body: init.json === undefined ? undefined : JSON.stringify(init.json),
+        body:
+            init.form ??
+            (init.json === undefined ? undefined : JSON.stringify(init.json)),
     });
 }
 

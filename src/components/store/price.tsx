@@ -38,7 +38,7 @@ export function Price({
         >
             <span
                 className={cn(
-                    'tabular-nums text-foreground',
+                    'text-foreground tabular-nums',
                     SIZES[size].price,
                     discount !== null && 'text-sale',
                 )}
@@ -58,7 +58,7 @@ export function Price({
             {discount !== null && compareAt && (
                 <span
                     className={cn(
-                        'tabular-nums text-muted-foreground line-through',
+                        'text-muted-foreground tabular-nums line-through',
                         SIZES[size].was,
                     )}
                 >
@@ -67,7 +67,7 @@ export function Price({
                 </span>
             )}
             {showDiscount && discount !== null && (
-                <span className="rounded-full bg-sale px-2 py-0.5 text-xs font-medium text-sale-foreground">
+                <span className="rounded-full bg-highlight px-2 py-0.5 text-xs font-semibold text-highlight-foreground">
                     -{discount}%
                 </span>
             )}

@@ -1,23 +1,16 @@
 'use client';
 
 import { Moon, Sun } from 'lucide-react';
-import { useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 
 export function ThemeToggle() {
-    useEffect(() => {
-        const stored = localStorage.getItem('emporly-theme');
-        const prefersDark =
-            stored === 'dark' ||
-            (!stored &&
-                window.matchMedia('(prefers-color-scheme: dark)').matches);
-        document.documentElement.classList.toggle('dark', prefersDark);
-    }, []);
-
     function toggle() {
         const next = !document.documentElement.classList.contains('dark');
         document.documentElement.classList.toggle('dark', next);
-        localStorage.setItem('emporly-theme', next ? 'dark' : 'light');
+
+        try {
+            localStorage.setItem('emporly-theme', next ? 'dark' : 'light');
+        } catch {}
     }
 
     return (
@@ -26,10 +19,11 @@ export function ThemeToggle() {
             variant="ghost"
             size="icon"
             onClick={toggle}
-            aria-label="Toggle theme"
+            aria-label="Switch light or dark theme"
+            className="rounded-full max-md:size-11"
         >
-            <Sun className="hidden size-4 dark:block" />
-            <Moon className="block size-4 dark:hidden" />
+            <Sun className="hidden size-5 dark:block" />
+            <Moon className="block size-5 dark:hidden" />
         </Button>
     );
 }

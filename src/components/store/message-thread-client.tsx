@@ -1,23 +1,30 @@
 'use client';
 
 import type { ConversationMessage } from '@emporly/emporly-js';
-import { useState } from 'react';
+import { Loader2, Send } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/input';
+import { Card } from '@/components/ui/card';
+import { Textarea } from '@/components/ui/textarea';
 import { useLiveChannels } from '@/lib/use-live-channels';
+import { MessageList } from './message-list';
+import { readApiError } from './store-context';
 
 export function MessageThreadClient({
     conversationId,
     threadChannel,
     initialMessages,
+    disabledReason,
 }: {
     conversationId: number;
     threadChannel: string;
     initialMessages: ConversationMessage[];
+    disabledReason: string | null;
 }) {
     const [messages, setMessages] = useState(initialMessages);
     const [body, setBody] = useState('');
     const [sending, setSending] = useState(false);
+    const [error, setError] = useState<string | null>(null);
 
     useLiveChannels<{ message?: ConversationMessage }>(
         [threadChannel],
@@ -35,14 +42,15 @@ export function MessageThreadClient({
         },
     );
 
-    async function send(e: React.FormEvent) {
-        e.preventDefault();
+    async function send(event: FormEvent) {
+        event.preventDefault();
 
         if (!body.trim()) {
             return;
         }
 
         setSending(true);
+        setError(null);
 
         try {
             const res = await fetch('/api/me/messages', {
@@ -55,50 +63,58 @@ export function MessageThreadClient({
                 }),
             });
 
-            if (res.ok) {
-                const msg = (await res.json()) as ConversationMessage;
-                setMessages([...messages, msg]);
-                setBody('');
+            if (!res.ok) {
+                setError(await readApiError(res, 'Your message was not sent.'));
+                return;
             }
+
+            const msg = (await res.json()) as ConversationMessage;
+            setMessages((prev) => [...prev, msg]);
+            setBody('');
         } finally {
             setSending(false);
         }
     }
 
     return (
-        <div className="space-y-6">
-            <div className="space-y-3">
-                {messages.map((msg) => (
-                    <div
-                        key={msg.id}
-                        className={`rounded-xl border border-border p-4 text-sm ${
-                            msg.is_mine
-                                ? 'bg-brand text-brand-foreground'
-                                : 'bg-card'
-                        }`}
-                    >
-                        <div className="mb-1 flex justify-between text-xs opacity-75">
-                            <span>{msg.sender_name}</span>
-                            <span>{msg.created_at?.slice(0, 10) ?? ''}</span>
-                        </div>
-                        <p className="whitespace-pre-wrap">{msg.body}</p>
-                    </div>
-                ))}
-            </div>
+        <Card className="gap-0 overflow-hidden py-0">
+            <MessageList messages={messages} />
 
-            <form
-                onSubmit={send}
-                className="space-y-3 rounded-xl border border-border bg-card p-5"
-            >
-                <Textarea
-                    value={body}
-                    onChange={(e) => setBody(e.target.value)}
-                    placeholder="Reply to store..."
-                />
-                <Button type="submit" disabled={sending}>
-                    {sending ? 'Sending...' : 'Send message'}
-                </Button>
-            </form>
-        </div>
+            {disabledReason ? (
+                <p className="border-t p-4 text-sm text-muted-foreground">
+                    {disabledReason}
+                </p>
+            ) : (
+                <form onSubmit={send} className="space-y-2 border-t p-3">
+                    <div className="flex items-end gap-2">
+                        <Textarea
+                            value={body}
+                            onChange={(event) => setBody(event.target.value)}
+                            placeholder="Write a message"
+                            aria-label="Message"
+                            rows={2}
+                            className="min-h-0 flex-1 resize-none"
+                        />
+                        <Button
+                            type="submit"
+                            size="icon"
+                            disabled={sending || !body.trim()}
+                            aria-label="Send message"
+                        >
+                            {sending ? (
+                                <Loader2 className="animate-spin" />
+                            ) : (
+                                <Send />
+                            )}
+                        </Button>
+                    </div>
+                    {error && (
+                        <p role="alert" className="text-sm text-destructive">
+                            {error}
+                        </p>
+                    )}
+                </form>
+            )}
+        </Card>
     );
 }

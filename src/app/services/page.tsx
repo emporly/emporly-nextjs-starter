@@ -1,164 +1,241 @@
-import { Sparkles, Star } from 'lucide-react';
+import { Search, SearchX } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Price } from '@/components/store/price';
-import { Badge } from '@/components/ui/badge';
+import { Breadcrumbs } from '@/components/store/breadcrumbs';
+import { Container } from '@/components/store/container';
+import { FilterGroups } from '@/components/store/listing/filter-groups';
+import { MobileFilters } from '@/components/store/listing/mobile-filters';
+import { ListPagination } from '@/components/store/list-pagination';
+import {
+    activeFilterCount,
+    listingHref,
+    parseListingParams,
+    type SearchParams,
+} from '@/components/store/listing/query';
+import { SortSelect } from '@/components/store/listing/sort-select';
+import { ServiceGrid } from '@/components/store/service-card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { createServerEmporly } from '@/lib/emporly-server';
 import { buildPageMetadata } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
 
-export async function generateMetadata(): Promise<Metadata> {
-    try {
-        const ctx = await createServerEmporly();
-        const defaults = await ctx.api.store.seo();
+const SORTS = {
+    newest: 'Newest',
+    price_asc: 'Price: low to high',
+    price_desc: 'Price: high to low',
+} as const;
 
-        return buildPageMetadata({
-            defaults,
-            fallbackTitle: 'Services',
-            path: '/services',
-            siteUrl: ctx.env.siteUrl,
-        });
-    } catch {
-        return { title: 'Services' };
-    }
+type ServiceSort = keyof typeof SORTS;
+
+const BASE_PATH = '/services';
+
+export async function generateMetadata({
+    searchParams,
+}: {
+    searchParams: Promise<SearchParams>;
+}): Promise<Metadata> {
+    const ctx = await createServerEmporly();
+    const [defaults, sp] = await Promise.all([
+        ctx.api.store.seo(),
+        searchParams,
+    ]);
+    const meta = buildPageMetadata({
+        defaults,
+        fallbackTitle: 'Services',
+        path: BASE_PATH,
+    });
+
+    return Object.keys(sp).length > 0
+        ? { ...meta, robots: { index: false, follow: true } }
+        : meta;
 }
 
 export default async function ServicesPage({
     searchParams,
 }: {
-    searchParams: Promise<Record<string, string | string[] | undefined>>;
+    searchParams: Promise<SearchParams>;
 }) {
-    const sp = await searchParams;
     const ctx = await createServerEmporly();
-    const page = typeof sp.page === 'string' ? Number(sp.page) || 1 : 1;
-    const search = typeof sp.search === 'string' ? sp.search : undefined;
-    const category = typeof sp.category === 'string' ? sp.category : undefined;
-    const sort =
-        typeof sp.sort === 'string'
-            ? (sp.sort as 'newest' | 'price_asc' | 'price_desc')
-            : 'newest';
-
+    const params = parseListingParams(await searchParams, Object.keys(SORTS));
     const services = await ctx.api.services.list({
-        search,
-        category,
-        sort,
+        search: params.search,
+        category: params.category,
+        min_price: params.min_price,
+        max_price: params.max_price,
+        sort: params.sort as ServiceSort | undefined,
         with_facets: true,
-        page,
+        page: params.page,
         per_page: 24,
     });
+    const { data, meta } = services;
+    const sort = params.sort ?? 'newest';
+    const sortOptions = Object.entries(SORTS).map(([value, label]) => ({
+        value,
+        label,
+        href: listingHref(BASE_PATH, params, { sort: value }),
+    }));
+    const activeCount = activeFilterCount(params) + (params.category ? 1 : 0);
+    const clearHref = listingHref(BASE_PATH, {
+        search: params.search,
+        sort: params.sort,
+        brand: [],
+        attr: [],
+        on_sale: false,
+        page: 1,
+    });
+    const categoryHref = (slug: string) =>
+        listingHref(BASE_PATH, params, {
+            category: params.category === slug ? undefined : slug,
+        });
+    const groups = (idPrefix: string) => (
+        <FilterGroups
+            basePath={BASE_PATH}
+            params={params}
+            facets={meta.facets}
+            locale={ctx.locale}
+            idPrefix={idPrefix}
+            categoryHref={categoryHref}
+            currentCategory={params.category ?? null}
+            deals={false}
+            ratings={false}
+        />
+    );
+    const searchForm = (className: string) => (
+        <form
+            role="search"
+            action={BASE_PATH}
+            method="get"
+            className={className}
+        >
+            {params.category && (
+                <input type="hidden" name="category" value={params.category} />
+            )}
+            <label htmlFor="services-search" className="sr-only">
+                Search services
+            </label>
+            <div className="relative min-w-0 flex-1">
+                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                    id="services-search"
+                    type="search"
+                    name="search"
+                    defaultValue={params.search ?? ''}
+                    placeholder="Search services"
+                    className="pl-9"
+                />
+            </div>
+            <Button type="submit" variant="outline">
+                Search
+            </Button>
+        </form>
+    );
 
     return (
-        <div className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6 lg:px-8">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                <div>
-                    <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+        <Container className="py-6 sm:py-8">
+            <Breadcrumbs
+                items={[
+                    { label: 'Home', href: '/' },
+                    { label: 'Services', href: BASE_PATH },
+                ]}
+                className="mb-4"
+            />
+
+            <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                <div className="min-w-0">
+                    <h1 className="font-heading text-2xl font-semibold sm:text-3xl">
                         Services
                     </h1>
                     <p className="mt-1 text-sm text-muted-foreground">
-                        {services.meta.total} subscriptions and services
+                        {meta.total === 1
+                            ? '1 service'
+                            : `${meta.total} services`}
                     </p>
                 </div>
-
-                <form
-                    action="/services"
-                    method="get"
-                    className="flex flex-wrap gap-2"
-                >
-                    <input
-                        type="search"
-                        name="search"
-                        defaultValue={search ?? ''}
-                        placeholder="Search services..."
-                        className="h-9 rounded-lg border border-input bg-card px-3 text-sm"
-                    />
-                    <select
-                        name="sort"
-                        defaultValue={sort}
-                        className="h-9 rounded-lg border border-input bg-card px-3 text-sm"
-                    >
-                        <option value="newest">Newest</option>
-                        <option value="price_asc">Price: Low to high</option>
-                        <option value="price_desc">Price: High to low</option>
-                    </select>
-                    <button
-                        type="submit"
-                        className="h-9 rounded-lg bg-brand px-4 text-sm font-medium text-brand-foreground"
-                    >
-                        Apply
-                    </button>
-                </form>
+                {searchForm('flex w-full gap-2 sm:w-80')}
             </div>
 
-            {services.data.length === 0 ? (
-                <div className="rounded-xl border border-border bg-card p-12 text-center text-sm text-muted-foreground">
-                    No services available yet.
-                </div>
-            ) : (
-                <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                    {services.data.map((service) => (
-                        <Link
-                            key={service.id}
-                            href={`/services/${service.slug}`}
-                            className="group flex flex-col overflow-hidden rounded-xl border border-border bg-card transition-all hover:-translate-y-0.5 hover:shadow-md"
-                        >
-                            <div className="relative aspect-[16/10] w-full overflow-hidden bg-muted">
-                                {service.cover_image ? (
-                                    <img
-                                        src={service.cover_image}
-                                        alt={service.name}
-                                        className="size-full object-cover transition-transform group-hover:scale-105"
-                                    />
-                                ) : (
-                                    <div className="flex size-full items-center justify-center text-muted-foreground">
-                                        <Sparkles className="size-10 opacity-40" />
-                                    </div>
-                                )}
-                                <div className="absolute top-2.5 left-2.5 flex gap-1.5">
-                                    {service.free_trial && (
-                                        <Badge variant="highlight">
-                                            Free trial
-                                        </Badge>
-                                    )}
-                                    {service.is_new && (
-                                        <Badge variant="default">New</Badge>
-                                    )}
-                                </div>
-                            </div>
+            <div className="flex gap-8">
+                <aside
+                    aria-label="Filters"
+                    className="hidden w-64 shrink-0 lg:block"
+                >
+                    <div className="sticky top-40 max-h-[calc(100dvh-11rem)] overflow-y-auto pr-3">
+                        {groups('sidebar')}
+                    </div>
+                </aside>
 
-                            <div className="flex flex-1 flex-col gap-2 p-4">
-                                <div className="flex items-center justify-between text-xs text-muted-foreground">
-                                    <span>{service.seller.name}</span>
-                                    {service.rating !== null && (
-                                        <span className="inline-flex items-center gap-1 font-medium text-foreground">
-                                            <Star className="size-3.5 fill-highlight text-highlight" />
-                                            {service.rating.toFixed(1)}
-                                        </span>
-                                    )}
-                                </div>
-                                <h2 className="font-semibold group-hover:underline">
-                                    {service.name}
-                                </h2>
-                                <p className="text-xs text-muted-foreground">
-                                    {service.plan_count} plan
-                                    {service.plan_count === 1 ? '' : 's'}
+                <div className="min-w-0 flex-1">
+                    <div className="mb-4 flex items-center justify-between gap-2 lg:hidden">
+                        <MobileFilters
+                            activeCount={activeCount}
+                            total={meta.total}
+                            clearHref={clearHref}
+                        >
+                            {groups('drawer')}
+                        </MobileFilters>
+                        <SortSelect
+                            value={sort}
+                            options={sortOptions}
+                            className="h-9 w-auto max-w-[60%]"
+                        />
+                    </div>
+
+                    <div className="mb-4 hidden items-center justify-between gap-3 lg:flex">
+                        <div className="min-w-0 text-sm">
+                            {activeCount > 0 && (
+                                <Link
+                                    href={clearHref}
+                                    className="font-medium text-primary hover:underline"
+                                >
+                                    Clear {activeCount}{' '}
+                                    {activeCount === 1 ? 'filter' : 'filters'}
+                                </Link>
+                            )}
+                        </div>
+                        <SortSelect
+                            value={sort}
+                            options={sortOptions}
+                            className="w-56 shrink-0"
+                        />
+                    </div>
+
+                    {data.length === 0 ? (
+                        <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed px-6 py-16 text-center">
+                            <SearchX className="size-8 text-muted-foreground" />
+                            <div>
+                                <p className="font-medium">No services match</p>
+                                <p className="mt-1 text-sm text-muted-foreground">
+                                    Try a different search or clear the filters.
                                 </p>
-                                {service.price && (
-                                    <div className="mt-auto pt-2">
-                                        <Price
-                                            money={service.price}
-                                            from={service.price_from}
-                                            per={service.per_label}
-                                            locale={ctx.locale}
-                                            size="sm"
-                                        />
-                                    </div>
-                                )}
                             </div>
-                        </Link>
-                    ))}
+                            <Button asChild variant="outline">
+                                <Link href={clearHref}>Clear filters</Link>
+                            </Button>
+                        </div>
+                    ) : (
+                        <ServiceGrid
+                            services={data}
+                            className="lg:grid-cols-3 xl:grid-cols-4"
+                        />
+                    )}
+
+                    <div className="mt-8">
+                        <ListPagination
+                            currentPage={meta.current_page}
+                            lastPage={meta.last_page}
+                            total={meta.total}
+                            itemLabel={
+                                meta.total === 1 ? 'service' : 'services'
+                            }
+                            hrefFor={(page) =>
+                                listingHref(BASE_PATH, params, { page })
+                            }
+                        />
+                    </div>
                 </div>
-            )}
-        </div>
+            </div>
+        </Container>
     );
 }

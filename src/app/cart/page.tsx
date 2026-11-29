@@ -5,13 +5,30 @@ import { createServerEmporly } from '@/lib/emporly-server';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-    title: 'Shopping Cart',
+    title: 'Your cart',
     robots: { index: false, follow: false },
 };
 
 export default async function CartPage() {
     const ctx = await createServerEmporly();
-    const countries = await ctx.api.geo.countries().catch(() => []);
+    const [countries, session] = await Promise.all([
+        ctx.api.geo.countries().catch(() => []),
+        ctx.session.get(),
+    ]);
+    const addresses = session
+        ? await ctx.api.me.addresses.list().catch(() => [])
+        : [];
+    const address =
+        addresses.find((entry) => entry.is_default) ??
+        addresses.find((entry) => entry.type === 'shipping') ??
+        addresses[0];
 
-    return <CartPageClient countries={countries} />;
+    return (
+        <CartPageClient
+            countries={countries}
+            defaultCountry={address?.country_code ?? ''}
+            defaultPostalCode={address?.zipcode ?? ''}
+            defaultCity={address?.city ?? ''}
+        />
+    );
 }

@@ -1,159 +1,326 @@
 'use client';
 
-import type { ConversationMessage, StoreChatWidget } from '@emporly/emporly-js';
-import { MessageSquare, Send, X } from 'lucide-react';
-import { useState } from 'react';
+import type { StoreChatWidget } from '@emporly/emporly-js';
+import { ExternalLink, Loader2, MessageSquare, Send } from 'lucide-react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { useStore } from './store-context';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Textarea } from '@/components/ui/textarea';
+import { cn, initials } from '@/lib/utils';
+import { MessageList } from './message-list';
+import { readApiError, useStore } from './store-context';
+
+const HIDDEN_ON = ['/checkout', '/account/messages', '/login', '/register'];
+const RAISED_ON = ['/cart', '/products/'];
+
+function scrollToEnd(element: HTMLDivElement | null) {
+    if (element) {
+        element.scrollTop = element.scrollHeight;
+    }
+}
+
+async function fetchWidget(): Promise<StoreChatWidget | null> {
+    const res = await fetch('/api/me/messages?mode=widget', {
+        cache: 'no-store',
+    }).catch(() => null);
+
+    return res?.ok ? ((await res.json()) as StoreChatWidget) : null;
+}
 
 export function ChatWidget() {
-    const { customer } = useStore();
-    const [open, setOpen] = useState(false);
-    const [loading, setLoading] = useState(false);
+    const { store, customer, chatOpen, setChatOpen } = useStore();
+    const pathname = usePathname();
     const [widget, setWidget] = useState<StoreChatWidget | null>(null);
-    const [messages, setMessages] = useState<ConversationMessage[]>([]);
-    const [text, setText] = useState('');
+    const [failed, setFailed] = useState(false);
 
-    if (!customer) {
+    const load = useCallback(async () => {
+        const data = await fetchWidget();
+        setFailed(data === null);
+
+        if (data) {
+            setWidget(data);
+        }
+    }, []);
+
+    useEffect(() => {
+        if (!customer || widget) {
+            return;
+        }
+
+        let cancelled = false;
+
+        fetchWidget().then((data) => {
+            if (!cancelled) {
+                setFailed(data === null);
+                setWidget(data);
+            }
+        });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [customer, widget]);
+
+    if (!store || HIDDEN_ON.some((path) => pathname.startsWith(path))) {
         return null;
     }
 
-    async function openWidget() {
-        setOpen(true);
+    const storeName = widget?.store.name ?? store.name;
+    const storeAvatar = widget?.store.avatar ?? store.avatar;
+    const unread = widget?.conversation?.unread_count ?? 0;
+    const raised = RAISED_ON.some((path) => pathname.startsWith(path));
 
-        if (widget) {
-            return;
-        }
+    return (
+        <>
+            <Button
+                type="button"
+                size="icon"
+                onClick={() => setChatOpen(true)}
+                aria-haspopup="dialog"
+                aria-label={
+                    unread > 0
+                        ? `Chat with ${storeName}, ${unread} unread`
+                        : `Chat with ${storeName}`
+                }
+                className={cn(
+                    'fixed right-4 z-40 size-14 rounded-full shadow-lg md:right-6 md:bottom-6 [&_svg:not([class*=size-])]:size-6',
+                    raised
+                        ? 'bottom-[calc(5.5rem+env(safe-area-inset-bottom))] lg:bottom-6'
+                        : 'bottom-[calc(1rem+env(safe-area-inset-bottom))]',
+                )}
+            >
+                <MessageSquare aria-hidden="true" />
+                {unread > 0 && (
+                    <span
+                        aria-hidden="true"
+                        className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-[0.7rem] font-semibold text-white tabular-nums ring-2 ring-background"
+                    >
+                        {unread > 99 ? '99+' : unread}
+                    </span>
+                )}
+            </Button>
 
-        setLoading(true);
+            <Dialog open={chatOpen} onOpenChange={setChatOpen}>
+                <DialogContent className="gap-0 p-0 sm:max-w-lg">
+                    <DialogHeader className="flex-row items-center gap-3 border-b p-4 pr-12 text-left">
+                        <Avatar className="size-10">
+                            {storeAvatar ? (
+                                <AvatarImage src={storeAvatar} alt="" />
+                            ) : null}
+                            <AvatarFallback className="text-xs">
+                                {initials(storeName)}
+                            </AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0 flex-1">
+                            <DialogTitle className="truncate">
+                                {storeName}
+                            </DialogTitle>
+                            <DialogDescription className="text-xs">
+                                {widget?.state === 'thread'
+                                    ? 'Replies also show up under Messages in your account.'
+                                    : 'Ask a question about a product, an order or delivery.'}
+                            </DialogDescription>
+                        </div>
+                        {widget?.conversation && (
+                            <Button
+                                asChild
+                                variant="ghost"
+                                size="icon-sm"
+                                title="Open in your messages"
+                            >
+                                <Link
+                                    href={`/account/messages/${widget.conversation.id}`}
+                                    onClick={() => setChatOpen(false)}
+                                    aria-label="Open in your messages"
+                                >
+                                    <ExternalLink />
+                                </Link>
+                            </Button>
+                        )}
+                    </DialogHeader>
 
-        try {
-            const res = await fetch('/api/me/messages?mode=widget');
+                    <div className="flex h-[min(34rem,calc(100dvh-12rem))] min-h-0 flex-col">
+                        {!customer ? (
+                            <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+                                <p className="text-sm font-semibold">
+                                    Log in to message {storeName}
+                                </p>
+                                <p className="max-w-xs text-sm text-muted-foreground">
+                                    Your chat is saved to your account, so you
+                                    can pick it up on any device.
+                                </p>
+                                <Button asChild>
+                                    <Link
+                                        href={`/login?redirect=${encodeURIComponent(pathname)}`}
+                                        onClick={() => setChatOpen(false)}
+                                    >
+                                        Log in
+                                    </Link>
+                                </Button>
+                            </div>
+                        ) : widget ? (
+                            <>
+                                <div
+                                    key={widget.messages.length}
+                                    ref={scrollToEnd}
+                                    className="min-h-0 flex-1 overflow-y-auto"
+                                >
+                                    {widget.messages.length === 0 ? (
+                                        <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
+                                            <p className="text-sm font-semibold">
+                                                Message {storeName}
+                                            </p>
+                                            <p className="max-w-xs text-sm text-muted-foreground">
+                                                Write your first message below.
+                                                The store usually replies within
+                                                a day.
+                                            </p>
+                                        </div>
+                                    ) : (
+                                        <MessageList
+                                            messages={widget.messages}
+                                        />
+                                    )}
+                                </div>
+                                <WidgetComposer
+                                    widget={widget}
+                                    storeName={storeName}
+                                    onSent={load}
+                                />
+                            </>
+                        ) : failed ? (
+                            <div
+                                className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-sm text-muted-foreground"
+                                role="alert"
+                            >
+                                The chat could not be loaded.
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => {
+                                        setFailed(false);
+                                        void load();
+                                    }}
+                                >
+                                    Try again
+                                </Button>
+                            </div>
+                        ) : (
+                            <div
+                                className="flex flex-1 flex-col gap-3 p-4"
+                                aria-busy="true"
+                            >
+                                <Skeleton className="h-12 w-3/5" />
+                                <Skeleton className="ml-auto h-10 w-1/2" />
+                                <Skeleton className="h-16 w-2/3" />
+                                <Skeleton className="mt-auto h-24 w-full" />
+                            </div>
+                        )}
+                    </div>
+                </DialogContent>
+            </Dialog>
+        </>
+    );
+}
 
-            if (res.ok) {
-                const data = (await res.json()) as StoreChatWidget;
-                setWidget(data);
-                setMessages(data.messages);
-            }
-        } finally {
-            setLoading(false);
-        }
+function WidgetComposer({
+    widget,
+    storeName,
+    onSent,
+}: {
+    widget: StoreChatWidget;
+    storeName: string;
+    onSent: () => Promise<void>;
+}) {
+    const [text, setText] = useState('');
+    const [sending, setSending] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    if (widget.composer.disabled_reason) {
+        return (
+            <p className="border-t p-4 text-sm text-muted-foreground">
+                {widget.composer.disabled_reason}
+            </p>
+        );
     }
 
-    async function send(e: React.FormEvent) {
-        e.preventDefault();
+    async function send(event: FormEvent) {
+        event.preventDefault();
+        const body = text.trim();
 
-        if (!text.trim() || !widget) {
+        if (!body) {
             return;
         }
 
-        const bodyText = text.trim();
-        setText('');
+        setSending(true);
+        setError(null);
 
-        const res = await fetch('/api/me/messages', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(
-                widget.conversation
-                    ? {
-                          action: 'reply',
-                          conversation: widget.conversation.id,
-                          body: bodyText,
-                      }
-                    : {
-                          action: 'create',
-                          store_id: widget.store.id,
-                          body: bodyText,
-                      },
-            ),
-        });
+        try {
+            const res = await fetch('/api/me/messages', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(
+                    widget.conversation
+                        ? {
+                              action: 'reply',
+                              conversation: widget.conversation.id,
+                              body,
+                          }
+                        : { action: 'create', store_id: widget.store.id, body },
+                ),
+            });
 
-        if (res.ok) {
-            const refreshed = await fetch('/api/me/messages?mode=widget');
+            if (!res.ok) {
+                setError(await readApiError(res, 'Your message was not sent.'));
 
-            if (refreshed.ok) {
-                const data = (await refreshed.json()) as StoreChatWidget;
-                setWidget(data);
-                setMessages(data.messages);
+                return;
             }
+
+            setText('');
+            await onSent();
+        } catch {
+            setError('Could not reach the store. Try again.');
+        } finally {
+            setSending(false);
         }
     }
 
     return (
-        <div className="fixed right-5 bottom-5 z-40">
-            {!open ? (
+        <form onSubmit={send} className="space-y-2 border-t p-3">
+            <div className="flex items-end gap-2">
+                <Textarea
+                    value={text}
+                    onChange={(event) => setText(event.target.value)}
+                    placeholder={`Message ${storeName}`}
+                    aria-label="Message"
+                    rows={2}
+                    className="min-h-0 flex-1 resize-none"
+                />
                 <Button
-                    type="button"
-                    onClick={openWidget}
-                    className="rounded-full shadow-lg"
+                    type="submit"
+                    size="icon"
+                    disabled={sending || !text.trim()}
+                    aria-label="Send message"
                 >
-                    <MessageSquare className="size-4" />
-                    <span>Message store</span>
+                    {sending ? <Loader2 className="animate-spin" /> : <Send />}
                 </Button>
-            ) : (
-                <div className="flex h-96 w-80 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl sm:w-96">
-                    <div className="flex items-center justify-between border-b border-border bg-brand px-4 py-3 text-brand-foreground">
-                        <span className="text-sm font-semibold">
-                            {widget?.store.name ?? 'Store Chat'}
-                        </span>
-                        <button
-                            type="button"
-                            onClick={() => setOpen(false)}
-                            aria-label="Close store chat"
-                        >
-                            <X className="size-4" />
-                        </button>
-                    </div>
-
-                    <div className="flex-1 space-y-2.5 overflow-y-auto p-3">
-                        {loading && (
-                            <p className="text-xs text-muted-foreground">
-                                Loading conversation...
-                            </p>
-                        )}
-                        {!loading && messages.length === 0 && (
-                            <p className="text-xs text-muted-foreground">
-                                Ask the store a question about products, sizing,
-                                or your order.
-                            </p>
-                        )}
-                        {messages.map((msg) => (
-                            <div
-                                key={msg.id}
-                                className={`max-w-[85%] rounded-lg px-3 py-2 text-xs ${
-                                    msg.is_mine
-                                        ? 'ml-auto bg-brand text-brand-foreground'
-                                        : 'bg-secondary text-secondary-foreground'
-                                }`}
-                            >
-                                <p className="whitespace-pre-wrap">
-                                    {msg.body}
-                                </p>
-                            </div>
-                        ))}
-                    </div>
-
-                    <form
-                        onSubmit={send}
-                        className="flex gap-2 border-t border-border p-2.5"
-                    >
-                        <Input
-                            value={text}
-                            onChange={(e) => setText(e.target.value)}
-                            placeholder="Write a message..."
-                            aria-label="Chat message"
-                        />
-                        <Button
-                            type="submit"
-                            size="icon"
-                            aria-label="Send message"
-                        >
-                            <Send className="size-4" />
-                        </Button>
-                    </form>
-                </div>
+            </div>
+            {error && (
+                <p role="alert" className="text-sm text-destructive">
+                    {error}
+                </p>
             )}
-        </div>
+        </form>
     );
 }

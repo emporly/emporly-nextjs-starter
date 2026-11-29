@@ -81,6 +81,30 @@ export async function readJsonBody<T extends object>(
     return body as Partial<T>;
 }
 
+/** Reads a multipart body (file uploads); the cross site check in emporlyRoute is what protects it. */
+export async function readFormBody(request: NextRequest): Promise<FormData> {
+    const contentType = request.headers.get('content-type') ?? '';
+
+    if (
+        contentType.split(';')[0]?.trim().toLowerCase() !==
+        'multipart/form-data'
+    ) {
+        throw new RouteInputError(
+            415,
+            'unsupported_media_type',
+            'Send the request body as multipart/form-data.',
+        );
+    }
+
+    return request.formData().catch(() => {
+        throw new RouteInputError(
+            400,
+            'invalid_form',
+            'The request body could not be read.',
+        );
+    });
+}
+
 async function errorResponse(
     ctx: ServerEmporly,
     error: unknown,

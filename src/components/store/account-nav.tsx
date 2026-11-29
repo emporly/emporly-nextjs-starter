@@ -2,37 +2,81 @@
 
 import {
     Bell,
-    CreditCard,
     LogOut,
     MapPin,
     MessageSquare,
     Package,
+    Repeat,
     Settings,
-    User,
+    type LucideIcon,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Card } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
 import { useStore } from './store-context';
 
-const LINKS = [
-    { href: '/account', label: 'Overview', icon: User },
-    { href: '/account/orders', label: 'Orders', icon: Package },
-    { href: '/account/addresses', label: 'Addresses', icon: MapPin },
-    {
-        href: '/account/subscriptions',
-        label: 'Subscriptions',
-        icon: CreditCard,
-    },
-    { href: '/account/notifications', label: 'Notifications', icon: Bell },
-    { href: '/account/messages', label: 'Messages', icon: MessageSquare },
-    { href: '/account/settings', label: 'Settings', icon: Settings },
-];
+type AccountUnread = { messages: number; notifications: number };
 
-export function AccountNav() {
+type NavLink = {
+    label: string;
+    href: string;
+    icon: LucideIcon;
+    unread?: number;
+};
+
+function UnreadBadge({ count, active }: { count: number; active: boolean }) {
+    if (count <= 0) {
+        return null;
+    }
+
+    return (
+        <Badge
+            variant={active ? 'secondary' : 'default'}
+            className="ml-auto h-5 min-w-5 rounded-full px-1.5 tabular-nums"
+        >
+            <span className="sr-only">Unread: </span>
+            {count > 99 ? '99+' : count}
+        </Badge>
+    );
+}
+
+export function AccountNav({
+    layout,
+    unread,
+}: {
+    layout: 'pills' | 'card';
+    unread: AccountUnread;
+}) {
     const pathname = usePathname();
     const router = useRouter();
     const { setCustomer } = useStore();
+
+    const links: NavLink[] = [
+        { label: 'My orders', href: '/account/orders', icon: Package },
+        {
+            label: 'My subscriptions',
+            href: '/account/subscriptions',
+            icon: Repeat,
+        },
+        {
+            label: 'Messages',
+            href: '/account/messages',
+            icon: MessageSquare,
+            unread: unread.messages,
+        },
+        {
+            label: 'Notifications',
+            href: '/account/notifications',
+            icon: Bell,
+            unread: unread.notifications,
+        },
+        { label: 'Addresses', href: '/account/addresses', icon: MapPin },
+        { label: 'Settings', href: '/account/settings', icon: Settings },
+    ];
+
+    const isActive = (href: string) => pathname.startsWith(href);
 
     async function signOut() {
         await fetch('/api/auth/session', { method: 'DELETE' });
@@ -41,43 +85,84 @@ export function AccountNav() {
         router.refresh();
     }
 
-    return (
-        <aside className="space-y-2">
-            <nav className="flex flex-row gap-1 overflow-x-auto pb-2 md:flex-col md:pb-0">
-                {LINKS.map((item) => {
-                    const Icon = item.icon;
-                    const active =
-                        item.href === '/account'
-                            ? pathname === '/account'
-                            : pathname.startsWith(item.href);
+    if (layout === 'pills') {
+        return (
+            <nav
+                aria-label="Account"
+                className="relative -mx-4 mb-6 flex scrollbar-none gap-2 overflow-x-auto px-4 md:hidden"
+            >
+                {links.map((link) => {
+                    const active = isActive(link.href);
 
                     return (
                         <Link
-                            key={item.href}
-                            href={item.href}
-                            className={`inline-flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                            key={link.href}
+                            href={link.href}
+                            aria-current={active ? 'page' : undefined}
+                            className={cn(
+                                'flex shrink-0 items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium whitespace-nowrap',
                                 active
-                                    ? 'bg-brand text-brand-foreground'
-                                    : 'text-muted-foreground hover:bg-accent hover:text-foreground'
-                            }`}
+                                    ? 'border-primary bg-primary text-primary-foreground'
+                                    : 'bg-background hover:bg-muted',
+                            )}
                         >
-                            <Icon className="size-4" />
-                            <span>{item.label}</span>
+                            <link.icon className="size-4" />
+                            {link.label}
+                            <UnreadBadge
+                                count={link.unread ?? 0}
+                                active={active}
+                            />
                         </Link>
                     );
                 })}
+                <button
+                    type="button"
+                    onClick={signOut}
+                    className="flex shrink-0 items-center gap-1.5 rounded-full border bg-background px-4 py-2 text-sm font-medium whitespace-nowrap hover:bg-muted"
+                >
+                    <LogOut className="size-4" />
+                    Log out
+                </button>
             </nav>
+        );
+    }
 
-            <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={signOut}
-                className="w-full justify-start"
-            >
-                <LogOut className="size-4" />
-                <span>Sign out</span>
-            </Button>
-        </aside>
+    return (
+        <Card className="hidden h-fit gap-0 p-2 md:block">
+            <nav aria-label="Account" className="flex flex-col gap-1">
+                {links.map((link) => {
+                    const active = isActive(link.href);
+
+                    return (
+                        <Link
+                            key={link.href}
+                            href={link.href}
+                            aria-current={active ? 'page' : undefined}
+                            className={cn(
+                                'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-muted',
+                                active &&
+                                    'bg-highlight-soft text-foreground hover:bg-highlight-soft',
+                            )}
+                        >
+                            <link.icon className="size-4" />
+                            {link.label}
+                            <UnreadBadge
+                                count={link.unread ?? 0}
+                                active={false}
+                            />
+                        </Link>
+                    );
+                })}
+                <div className="my-1 border-t" />
+                <button
+                    type="button"
+                    onClick={signOut}
+                    className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                    <LogOut className="size-4" />
+                    Log out
+                </button>
+            </nav>
+        </Card>
     );
 }

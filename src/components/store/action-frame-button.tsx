@@ -5,21 +5,35 @@ import type {
     ActionConfirmed,
 } from '@emporly/emporly-js';
 import { useRouter } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { createBrowserAccountFrame } from '@/lib/frame-bridge';
+import { cn } from '@/lib/utils';
 import { useStore } from './store-context';
 
 export function ActionFrameButton({
     label,
+    children,
     variant = 'outline',
     size = 'sm',
+    className,
+    disabled = false,
     action,
     onConfirmed,
 }: {
     label: string;
-    variant?: 'default' | 'secondary' | 'outline' | 'destructive';
+    children?: ReactNode;
+    variant?: 'default' | 'secondary' | 'outline' | 'destructive' | 'ghost';
     size?: 'default' | 'sm' | 'lg';
+    className?: string;
+    disabled?: boolean;
     action: Omit<ActionConfirmOptions, 'appearance' | 'onReady'>;
     onConfirmed?: (result: ActionConfirmed) => void;
 }) {
@@ -32,6 +46,7 @@ export function ActionFrameButton({
     async function trigger() {
         if (!publicEnv || !publicEnv.token) {
             setError('NEXT_PUBLIC_EMPORLY_TOKEN is not configured.');
+            setOpen(true);
             return;
         }
 
@@ -68,36 +83,35 @@ export function ActionFrameButton({
                 type="button"
                 variant={variant}
                 size={size}
+                className={className}
+                disabled={disabled}
                 onClick={trigger}
             >
-                {label}
+                {children ?? label}
             </Button>
 
-            {open && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-                    <div className="w-full max-w-md rounded-xl border border-border bg-card p-5 shadow-2xl space-y-4">
-                        <div className="flex items-center justify-between">
-                            <h3 className="text-base font-semibold">
-                                Confirm action
-                            </h3>
-                            <button
-                                type="button"
-                                onClick={() => setOpen(false)}
-                                className="text-xs text-muted-foreground hover:underline"
-                            >
-                                Close
-                            </button>
-                        </div>
-                        {error && (
-                            <p className="text-xs text-destructive">{error}</p>
+            <Dialog open={open} onOpenChange={setOpen}>
+                <DialogContent className="max-h-[calc(100dvh-2rem)] gap-4 overflow-y-auto sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Confirm: {label}</DialogTitle>
+                        <DialogDescription>
+                            Check the details and confirm below.
+                        </DialogDescription>
+                    </DialogHeader>
+                    {error && (
+                        <p role="alert" className="text-sm text-destructive">
+                            {error}
+                        </p>
+                    )}
+                    <div
+                        ref={containerRef}
+                        className={cn(
+                            'min-h-[260px] overflow-hidden rounded-lg border',
+                            !publicEnv?.token && 'hidden',
                         )}
-                        <div
-                            ref={containerRef}
-                            className="min-h-[260px] overflow-hidden rounded-lg border border-border"
-                        />
-                    </div>
-                </div>
-            )}
+                    />
+                </DialogContent>
+            </Dialog>
         </>
     );
 }

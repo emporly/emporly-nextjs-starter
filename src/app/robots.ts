@@ -1,10 +1,7 @@
 import type { MetadataRoute } from 'next';
+import { absoluteUrl } from '@/lib/site-url';
 
 export default function robots(): MetadataRoute.Robots {
-    const siteUrl = (
-        process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'http://localhost:3000'
-    ).replace(/\/+$/, '');
-
     return {
         rules: [
             {
@@ -13,6 +10,6 @@ export default function robots(): MetadataRoute.Robots {
                 disallow: ['/account', '/cart', '/checkout', '/api/'],
             },
         ],
-        sitemap: `${siteUrl}/sitemap.xml`,
+        sitemap: absoluteUrl('/sitemap.xml'),
     };
 }
