@@ -1,20 +1,16 @@
 import { NextResponse } from 'next/server';
-import { createServerEmporly } from '@/lib/emporly-server';
+import { emporlyRoute } from '@/lib/route-handler';
 
-export async function GET(request: Request) {
-    try {
-        const ctx = await createServerEmporly();
-        const url = new URL(request.url);
-        const q = url.searchParams.get('q') ?? '';
+const EMPTY = { products: [], categories: [] };
 
-        if (!q.trim()) {
-            return NextResponse.json({ products: [], categories: [] });
-        }
+export const GET = emporlyRoute('Search failed.', async (ctx, request) => {
+    const q = request.nextUrl.searchParams.get('q') ?? '';
 
-        const data = await ctx.api.search.suggestions({ q });
-
-        return NextResponse.json(data);
-    } catch {
-        return NextResponse.json({ products: [], categories: [] });
+    if (!q.trim()) {
+        return NextResponse.json(EMPTY);
     }
-}
+
+    return NextResponse.json(
+        await ctx.api.search.suggestions({ q }).catch(() => EMPTY),
+    );
+});

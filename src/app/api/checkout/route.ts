@@ -1,25 +1,14 @@
-import { EmporlyError } from '@emporly/emporly-js';
 import { NextResponse } from 'next/server';
-import { applyEmporlyCookies, createServerEmporly } from '@/lib/emporly-server';
+import { RouteInputError, emporlyRoute } from '@/lib/route-handler';
 
-export async function POST(request: Request) {
-    const ctx = await createServerEmporly();
-
-    try {
-        const body = (await request.json().catch(() => ({}))) as {
-            cart_id?: string;
-            cart_secret?: string | null;
-        };
-
-        const ref = body.cart_id
-            ? { id: body.cart_id, secret: body.cart_secret ?? undefined }
-            : await ctx.cart.current();
+/** Starts checkout for the cart in the httpOnly cookie; a cart id or secret in the body is ignored. */
+export const POST = emporlyRoute(
+    'Could not start checkout session.',
+    async (ctx) => {
+        const ref = await ctx.cart.current();
 
         if (!ref) {
-            return NextResponse.json(
-                { code: 'empty_cart', message: 'Your cart is empty.' },
-                { status: 422 },
-            );
+            throw new RouteInputError(422, 'empty_cart', 'Your cart is empty.');
         }
 
         const session = await ctx.api.checkoutSessions.create({
@@ -27,31 +16,6 @@ export async function POST(request: Request) {
             cart_secret: ref.secret ?? null,
         });
 
-        return applyEmporlyCookies(
-            NextResponse.json(session, { status: 201 }),
-            ctx,
-        );
-    } catch (error) {
-        if (error instanceof EmporlyError) {
-            return applyEmporlyCookies(
-                NextResponse.json(
-                    {
-                        code: error.code,
-                        message: error.message,
-                        errors: error.errors,
-                    },
-                    { status: error.status },
-                ),
-                ctx,
-            );
-        }
-
-        return NextResponse.json(
-            {
-                code: 'server_error',
-                message: 'Could not start checkout session.',
-            },
-            { status: 500 },
-        );
-    }
-}
+        return NextResponse.json(session, { status: 201 });
+    },
+);

@@ -1,3 +1,4 @@
+import 'server-only';
 import {
     createCartHelper,
     createCustomerSession,
@@ -6,18 +7,21 @@ import {
     type CartHelper,
     type CustomerSessionManager,
     type OnlineStoreClient,
+    type SdkStorage,
 } from '@emporly/emporly-js';
 import { cookies, headers } from 'next/headers';
-import type { NextResponse } from 'next/server';
+import type { NextRequest, NextResponse } from 'next/server';
+import { cache } from 'react';
 import {
     CART_COOKIE_NAME,
     SESSION_COOKIE_NAME,
-    cookieAttributes,
+    applyCookieChanges,
     createCookieStorage,
     type RequestCookieStore,
 } from './cookies';
 import { getServerEnv, type ServerEnv } from './env';
 import { parseShopperLocale } from './money';
+import { clientIp, isSecureRequest } from './request-info';
 
 export type ServerEmporly = {
     env: ServerEnv;
@@ -30,59 +34,28 @@ export type ServerEmporly = {
     cart: CartHelper;
 };
 
-function extractClientIp(headerList: Headers): string | undefined {
-    const forwarded = headerList.get('x-forwarded-for');
-
-    if (forwarded) {
-        const first = forwarded.split(',')[0]?.trim();
-
-        if (first) {
-            return first;
-        }
-    }
-
-    return headerList.get('x-real-ip')?.trim() || undefined;
+/**
+ * A session that sends the stored access token as it is and never refreshes:
+ * the proxy rotates tokens once per request, and a second refresh with the same
+ * refresh token makes the API revoke the whole sign-in.
+ */
+function readOnlySession(base: CustomerSessionManager): CustomerSessionManager {
+    return {
+        ...base,
+        accessToken: async () => (await base.get())?.access_token ?? null,
+        refresh: async () => null,
+        refreshOnUnauthorized: async () => null,
+    };
 }
 
-function isSecureOrigin(headerList: Headers): boolean {
-    if (process.env.COOKIE_SECURE === 'true') {
-        return true;
-    }
-
-    const proto = headerList.get('x-forwarded-proto');
-
-    if (proto) {
-        return proto.split(',')[0]?.trim() === 'https';
-    }
-
-    const host = headerList.get('host') ?? '';
-
-    if (
-        host.startsWith('localhost') ||
-        host.startsWith('127.0.0.1') ||
-        host.startsWith('[::1]')
-    ) {
-        return false;
-    }
-
-    return process.env.NODE_ENV === 'production';
-}
-
-export async function createServerEmporly(): Promise<ServerEmporly> {
-    const env = getServerEnv();
-    const [cookieJar, headerList] = await Promise.all([cookies(), headers()]);
-
-    const cookieStore = createCookieStorage({
-        [SESSION_COOKIE_NAME]: cookieJar.get(SESSION_COOKIE_NAME)?.value,
-        [CART_COOKIE_NAME]: cookieJar.get(CART_COOKIE_NAME)?.value,
-    });
-
-    const session = createCustomerSession({
-        storage: cookieStore.storage,
-        key: SESSION_COOKIE_NAME,
-    });
-
-    const shopperIp = extractClientIp(headerList);
+export function createEmporlyClients(
+    env: ServerEnv,
+    storage: SdkStorage,
+    shopperIp: string | undefined,
+): Pick<ServerEmporly, 'session' | 'api' | 'cart'> {
+    const session = readOnlySession(
+        createCustomerSession({ storage, key: SESSION_COOKIE_NAME }),
+    );
     const transport = createTransport({
         token: env.privateToken,
         apiBase: env.apiBase,
@@ -90,41 +63,55 @@ export async function createServerEmporly(): Promise<ServerEmporly> {
         customerSession: session,
     });
 
-    const api = createOnlineStoreClient(transport);
-    const cart = createCartHelper({
-        transport,
-        storage: cookieStore.storage,
-        key: CART_COOKIE_NAME,
+    return {
+        session,
+        api: createOnlineStoreClient(transport),
+        cart: createCartHelper({ transport, storage, key: CART_COOKIE_NAME }),
+    };
+}
+
+function buildServerEmporly(
+    readCookie: (name: string) => string | undefined,
+    headerList: Headers,
+): ServerEmporly {
+    const env = getServerEnv();
+    const cookieStore = createCookieStorage({
+        [SESSION_COOKIE_NAME]: readCookie(SESSION_COOKIE_NAME),
+        [CART_COOKIE_NAME]: readCookie(CART_COOKIE_NAME),
     });
+    const shopperIp = clientIp(headerList);
 
     return {
         env,
         shopperIp,
         locale: parseShopperLocale(headerList.get('accept-language')),
-        secureCookies: isSecureOrigin(headerList),
+        secureCookies: isSecureRequest(headerList),
         cookieStore,
-        session,
-        api,
-        cart,
+        ...createEmporlyClients(env, cookieStore.storage, shopperIp),
     };
+}
+
+/** One shared, read only Emporly context for every server component of a request. */
+export const createServerEmporly = cache(async (): Promise<ServerEmporly> => {
+    const [cookieJar, headerList] = await Promise.all([cookies(), headers()]);
+
+    return buildServerEmporly((name) => cookieJar.get(name)?.value, headerList);
+});
+
+export function createRouteEmporly(request: NextRequest): ServerEmporly {
+    return buildServerEmporly(
+        (name) => request.cookies.get(name)?.value,
+        request.headers,
+    );
 }
 
 export function applyEmporlyCookies(
     response: NextResponse,
     ctx: Pick<ServerEmporly, 'cookieStore' | 'secureCookies'>,
 ): NextResponse {
-    const attrs = cookieAttributes(ctx.secureCookies);
-
-    for (const change of ctx.cookieStore.changes()) {
-        if (change.value === null) {
-            response.cookies.set(change.name, '', {
-                ...attrs,
-                maxAge: 0,
-            });
-        } else {
-            response.cookies.set(change.name, change.value, attrs);
-        }
-    }
-
-    return response;
+    return applyCookieChanges(
+        response,
+        ctx.cookieStore.changes(),
+        ctx.secureCookies,
+    );
 }

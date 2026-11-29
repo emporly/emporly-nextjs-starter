@@ -7,6 +7,9 @@ import {
 } from '@emporly/emporly-js';
 import type { PublicEnv } from './env';
 
+// The cart id and secret stay in the httpOnly cookie; /api/checkout reads them there and ignores this placeholder.
+const COOKIE_CART = { id: 'cookie' };
+
 export function createNextFrameTransport(): Transport {
     return {
         async request<T>(req: TransportRequest): Promise<T> {
@@ -56,7 +59,7 @@ export function createBrowserCheckoutFrame(
         apiBase: publicEnv.apiBase,
         transport: createNextFrameTransport(),
         cart: {
-            current: async () => null,
+            current: async () => COOKIE_CART,
             clear: async () => {
                 await fetch('/api/cart', { method: 'DELETE' });
                 await onCleared();

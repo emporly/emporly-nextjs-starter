@@ -1,35 +1,23 @@
-import { EmporlyError } from '@emporly/emporly-js';
 import { NextResponse } from 'next/server';
-import { createServerEmporly } from '@/lib/emporly-server';
+import { emporlyRoute, readJsonBody } from '@/lib/route-handler';
 
-export async function POST(request: Request) {
-    try {
-        const ctx = await createServerEmporly();
-        const body = (await request.json()) as {
+export const POST = emporlyRoute(
+    'Subscription failed.',
+    async (ctx, request) => {
+        const body = await readJsonBody<{
             email: string;
-            name?: string | null;
-            also_marketplace?: boolean | null;
-            website?: string | null;
-        };
-
-        const result = await ctx.api.newsletter.subscribe(body);
-
-        return NextResponse.json(result);
-    } catch (error) {
-        if (error instanceof EmporlyError) {
-            return NextResponse.json(
-                {
-                    code: error.code,
-                    message: error.message,
-                    errors: error.errors,
-                },
-                { status: error.status },
-            );
-        }
+            name: string | null;
+            also_marketplace: boolean | null;
+            website: string | null;
+        }>(request);
 
         return NextResponse.json(
-            { code: 'server_error', message: 'Subscription failed.' },
-            { status: 500 },
+            await ctx.api.newsletter.subscribe({
+                email: body.email ?? '',
+                name: body.name ?? null,
+                also_marketplace: body.also_marketplace ?? null,
+                website: body.website ?? null,
+            }),
         );
-    }
-}
+    },
+);

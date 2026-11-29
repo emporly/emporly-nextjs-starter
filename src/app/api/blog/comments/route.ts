@@ -1,36 +1,17 @@
-import { EmporlyError } from '@emporly/emporly-js';
 import { NextResponse } from 'next/server';
-import { applyEmporlyCookies, createServerEmporly } from '@/lib/emporly-server';
+import { emporlyRoute, readJsonBody } from '@/lib/route-handler';
 
-export async function POST(request: Request) {
-    const ctx = await createServerEmporly();
-
-    try {
-        const body = (await request.json()) as { post: string; body: string };
-        const created = await ctx.api.blog.comments.create(body);
-
-        return applyEmporlyCookies(
-            NextResponse.json(created, { status: 201 }),
-            ctx,
+export const POST = emporlyRoute(
+    'Could not post comment.',
+    async (ctx, request) => {
+        const body = await readJsonBody<{ post: string; body: string }>(
+            request,
         );
-    } catch (error) {
-        if (error instanceof EmporlyError) {
-            return applyEmporlyCookies(
-                NextResponse.json(
-                    {
-                        code: error.code,
-                        message: error.message,
-                        errors: error.errors,
-                    },
-                    { status: error.status },
-                ),
-                ctx,
-            );
-        }
+        const created = await ctx.api.blog.comments.create({
+            post: body.post ?? '',
+            body: body.body ?? '',
+        });
 
-        return NextResponse.json(
-            { code: 'server_error', message: 'Could not post comment.' },
-            { status: 500 },
-        );
-    }
-}
+        return NextResponse.json(created, { status: 201 });
+    },
+);

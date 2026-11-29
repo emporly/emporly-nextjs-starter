@@ -1,55 +1,41 @@
-import { EmporlyError } from '@emporly/emporly-js';
 import { NextResponse } from 'next/server';
-import { applyEmporlyCookies, createServerEmporly } from '@/lib/emporly-server';
+import {
+    emporlyRoute,
+    readJsonBody,
+    refreshSessionBeforeStreaming,
+} from '@/lib/route-handler';
 
-export async function GET(request: Request) {
-    const ctx = await createServerEmporly();
-
-    try {
-        const url = new URL(request.url);
-        const conversation = url.searchParams.get('conversation');
+export const GET = emporlyRoute(
+    'Assistant unavailable.',
+    async (ctx, request) => {
+        const conversation = request.nextUrl.searchParams.get('conversation');
 
         if (conversation) {
-            const data = await ctx.api.assistant.get({ conversation });
-
-            return applyEmporlyCookies(NextResponse.json(data), ctx);
-        }
-
-        const list = await ctx.api.assistant.list();
-
-        return applyEmporlyCookies(NextResponse.json({ chats: list }), ctx);
-    } catch (error) {
-        if (error instanceof EmporlyError) {
             return NextResponse.json(
-                { code: error.code, message: error.message },
-                { status: error.status },
+                await ctx.api.assistant.get({ conversation }),
             );
         }
 
-        return NextResponse.json(
-            { code: 'server_error', message: 'Assistant unavailable.' },
-            { status: 500 },
-        );
-    }
-}
+        return NextResponse.json({ chats: await ctx.api.assistant.list() });
+    },
+);
 
-export async function POST(request: Request) {
-    const ctx = await createServerEmporly();
-
-    try {
-        const body = (await request.json().catch(() => ({}))) as {
-            conversation?: string;
-            messages?: Record<string, unknown>[];
-        };
+export const POST = emporlyRoute(
+    'Assistant request failed.',
+    async (ctx, request) => {
+        const body = await readJsonBody<{
+            conversation: string;
+            messages: Record<string, unknown>[];
+        }>(request);
 
         if (!body.conversation) {
-            const created = await ctx.api.assistant.create();
-
-            return applyEmporlyCookies(
-                NextResponse.json(created, { status: 201 }),
-                ctx,
-            );
+            return NextResponse.json(await ctx.api.assistant.create(), {
+                status: 201,
+            });
         }
+
+        // The stream outlives this handler, so the cookies must be final before the first byte.
+        await refreshSessionBeforeStreaming(ctx);
 
         const ref = await ctx.cart.current();
         const stream = ctx.api.assistant.chat(
@@ -88,24 +74,12 @@ export async function POST(request: Request) {
             },
         });
 
-        return new Response(readable, {
+        return new NextResponse(readable, {
             headers: {
                 'Content-Type': 'text/event-stream; charset=utf-8',
                 'Cache-Control': 'no-cache, no-transform',
                 Connection: 'keep-alive',
             },
         });
-    } catch (error) {
-        if (error instanceof EmporlyError) {
-            return NextResponse.json(
-                { code: error.code, message: error.message },
-                { status: error.status },
-            );
-        }
-
-        return NextResponse.json(
-            { code: 'server_error', message: 'Assistant request failed.' },
-            { status: 500 },
-        );
-    }
-}
+    },
+);

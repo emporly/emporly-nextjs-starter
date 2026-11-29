@@ -1,4 +1,5 @@
 import type { SdkStorage } from '@emporly/emporly-js';
+import type { NextResponse } from 'next/server';
 
 export const SESSION_COOKIE_NAME = 'emporly_session';
 export const CART_COOKIE_NAME = 'emporly_cart';
@@ -56,4 +57,22 @@ export function cookieAttributes(secure: boolean) {
         path: '/',
         maxAge: 60 * 60 * 24 * 30,
     };
+}
+
+export function applyCookieChanges(
+    response: NextResponse,
+    changes: CookieChange[],
+    secure: boolean,
+): NextResponse {
+    const attrs = cookieAttributes(secure);
+
+    for (const change of changes) {
+        if (change.value === null) {
+            response.cookies.set(change.name, '', { ...attrs, maxAge: 0 });
+        } else {
+            response.cookies.set(change.name, change.value, attrs);
+        }
+    }
+
+    return response;
 }

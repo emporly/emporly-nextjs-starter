@@ -1,101 +1,49 @@
-import {
-    EmporlyError,
-    type MeAddressesCreateParams,
-    type MeAddressesUpdateParams,
+import type {
+    MeAddressesCreateParams,
+    MeAddressesUpdateParams,
 } from '@emporly/emporly-js';
 import { NextResponse } from 'next/server';
-import { applyEmporlyCookies, createServerEmporly } from '@/lib/emporly-server';
+import { emporlyRoute, readJsonBody } from '@/lib/route-handler';
 
-function handleError(
-    error: unknown,
-    ctx: Awaited<ReturnType<typeof createServerEmporly>>,
-) {
-    if (error instanceof EmporlyError) {
-        return applyEmporlyCookies(
-            NextResponse.json(
-                {
-                    code: error.code,
-                    message: error.message,
-                    errors: error.errors,
-                },
-                { status: error.status },
-            ),
-            ctx,
-        );
-    }
+const FAILED = 'Address action failed.';
 
-    return NextResponse.json(
-        { code: 'server_error', message: 'Address action failed.' },
-        { status: 500 },
+export const GET = emporlyRoute(FAILED, async (ctx) =>
+    NextResponse.json({ addresses: await ctx.api.me.addresses.list() }),
+);
+
+export const POST = emporlyRoute(FAILED, async (ctx, request) => {
+    const body = await readJsonBody<MeAddressesCreateParams>(request);
+    const address = await ctx.api.me.addresses.create(
+        body as MeAddressesCreateParams,
     );
-}
 
-export async function GET() {
-    const ctx = await createServerEmporly();
+    return NextResponse.json({ address }, { status: 201 });
+});
 
-    try {
-        const addresses = await ctx.api.me.addresses.list();
+export const PATCH = emporlyRoute(FAILED, async (ctx, request) => {
+    const body = await readJsonBody<
+        MeAddressesUpdateParams & { action: 'default' | 'update' }
+    >(request);
 
-        return applyEmporlyCookies(NextResponse.json({ addresses }), ctx);
-    } catch (error) {
-        return handleError(error, ctx);
+    if (body.action === 'default') {
+        const address = await ctx.api.me.addresses.default({
+            address: Number(body.address),
+        });
+
+        return NextResponse.json({ address });
     }
-}
 
-export async function POST(request: Request) {
-    const ctx = await createServerEmporly();
+    const address = await ctx.api.me.addresses.update(
+        body as MeAddressesUpdateParams,
+    );
 
-    try {
-        const body = (await request.json()) as MeAddressesCreateParams;
-        const created = await ctx.api.me.addresses.create(body);
+    return NextResponse.json({ address });
+});
 
-        return applyEmporlyCookies(
-            NextResponse.json({ address: created }, { status: 201 }),
-            ctx,
-        );
-    } catch (error) {
-        return handleError(error, ctx);
-    }
-}
+export const DELETE = emporlyRoute(FAILED, async (ctx, request) => {
+    await ctx.api.me.addresses.delete({
+        address: Number(request.nextUrl.searchParams.get('id')),
+    });
 
-export async function PATCH(request: Request) {
-    const ctx = await createServerEmporly();
-
-    try {
-        const body =
-            (await request.json()) as Partial<MeAddressesUpdateParams> & {
-                action?: 'default' | 'update';
-                address: number;
-            };
-
-        if (body.action === 'default') {
-            const address = await ctx.api.me.addresses.default({
-                address: body.address,
-            });
-
-            return applyEmporlyCookies(NextResponse.json({ address }), ctx);
-        }
-
-        const address = await ctx.api.me.addresses.update(
-            body as MeAddressesUpdateParams,
-        );
-
-        return applyEmporlyCookies(NextResponse.json({ address }), ctx);
-    } catch (error) {
-        return handleError(error, ctx);
-    }
-}
-
-export async function DELETE(request: Request) {
-    const ctx = await createServerEmporly();
-
-    try {
-        const url = new URL(request.url);
-        const id = Number(url.searchParams.get('id'));
-        await ctx.api.me.addresses.delete({ address: id });
-
-        return applyEmporlyCookies(NextResponse.json({ deleted: true }), ctx);
-    } catch (error) {
-        return handleError(error, ctx);
-    }
-}
+    return NextResponse.json({ deleted: true });
+});

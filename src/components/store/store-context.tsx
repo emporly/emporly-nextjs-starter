@@ -18,7 +18,6 @@ type StoreContextValue = {
     refreshCart: () => Promise<void>;
     customer: Customer | null;
     setCustomer: (customer: Customer | null) => void;
-    refreshSession: () => Promise<void>;
     miniCartOpen: boolean;
     setMiniCartOpen: (open: boolean) => void;
 };
@@ -51,17 +50,6 @@ export function StoreProvider({
         }
     }, []);
 
-    const refreshSession = useCallback(async () => {
-        const res = await fetch('/api/auth/session', { cache: 'no-store' });
-
-        if (res.ok) {
-            const data = (await res.json()) as {
-                customer: Customer | null;
-            };
-            setCustomer(data.customer);
-        }
-    }, []);
-
     return (
         <StoreContext.Provider
             value={{
@@ -72,7 +60,6 @@ export function StoreProvider({
                 refreshCart,
                 customer,
                 setCustomer,
-                refreshSession,
                 miniCartOpen,
                 setMiniCartOpen,
             }}
