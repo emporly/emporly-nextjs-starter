@@ -13,7 +13,7 @@ A complete Next.js App Router online store built on `@emporly/emporly-js`, Tailw
 ## Five minute setup
 
 1. In your Emporly vendor panel, open Developer, Online Store API and create a website. Use a test store while you try the starter, so test orders never mix with real ones.
-2. Under Website addresses, add `http://localhost:3000`. Copy the private token (`emp_sk_os_...`) and the publishable token (`emp_pk_...`).
+2. Under Website addresses, add `http://localhost:3000`. Copy the private token (`emp_sk_os_...`) and the publishable token (`emp_pk_...`). A test store's tokens start with `emp_test_` (`emp_test_sk_os_...`, `emp_test_pk_...`).
 3. Install and configure:
 
 ```bash

@@ -16,7 +16,7 @@ export type PublicEnv = {
     siteUrl: string;
 };
 
-const PUBLISHABLE_TOKEN_PREFIX = 'emp_pk_';
+const PUBLISHABLE_TOKEN = /^emp_(test_)?pk_/;
 
 function stripTrailingSlash(url: string): string {
     return url.replace(/\/+$/, '');
@@ -73,9 +73,9 @@ export function getPublicEnvSafe(): PublicEnv | null {
     const token = process.env.NEXT_PUBLIC_EMPORLY_TOKEN?.trim() ?? '';
     const rawBase = process.env.EMPORLY_API_BASE?.trim() ?? '';
 
-    if (token !== '' && !token.startsWith(PUBLISHABLE_TOKEN_PREFIX)) {
+    if (token !== '' && !PUBLISHABLE_TOKEN.test(token)) {
         throw new Error(
-            `NEXT_PUBLIC_EMPORLY_TOKEN must be a publishable key (${PUBLISHABLE_TOKEN_PREFIX}...). It is sent to every browser, so never put the private key there.`,
+            `NEXT_PUBLIC_EMPORLY_TOKEN must be a publishable key (emp_pk_... or emp_test_pk_... for a test store). It is sent to every browser, so never put the private key there.`,
         );
     }
 
