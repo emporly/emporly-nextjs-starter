@@ -93,16 +93,6 @@ The starter is a standard Next.js app and runs on any Node host (a VPS, a contai
 - `npm test` runs the Vitest unit tests.
 - `npm run test:e2e` runs the Playwright tests against a store. Playwright starts `npm run dev` itself (see `webServer` in `playwright.config.ts`); set `PLAYWRIGHT_BASE_URL` to test a server that is already running instead. The tests read `EMPORLY_PRIVATE_TOKEN` and `EMPORLY_API_BASE` from the environment and skip without them. They check that every page renders and that no page scrolls sideways at a 390 pixel wide viewport; set `PLAYWRIGHT_SESSION_COOKIE` to a signed-in `emporly_session` cookie value to check the account pages too. Run `npx playwright install chromium` once before the first run.
 
-## Switching from the local SDK tarball to npm
-
-While `@emporly/emporly-js` is tested from a local tarball, `package.json` points at it:
-
-```json
-"@emporly/emporly-js": "file:../emporly/packages/emporly-js/emporly-emporly-js-1.0.0.tgz"
-```
-
-Once it is published to npm, change that line to `"@emporly/emporly-js": "^1.0.0"` and run `npm install`.
-
 ## Scripts
 
 - `npm run dev`: development server

@@ -15,7 +15,7 @@
         "test:e2e": "playwright test"
     },
     "dependencies": {
-        "@emporly/emporly-js": "file:../emporly/packages/emporly-js/emporly-emporly-js-1.0.0.tgz",
+        "@emporly/emporly-js": "^1.0.0",
         "@radix-ui/react-accordion": "^1.3.1",
         "@radix-ui/react-avatar": "^1.3.1",
         "@radix-ui/react-checkbox": "^1.4.1",
